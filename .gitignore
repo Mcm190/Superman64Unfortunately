@@ -1,0 +1,18 @@
+# Never commit copyrighted game data
+*.z64
+*.n64
+*.v64
+*.zip
+roms/
+# Generated / build output
+build/
+generated/
+RecompiledFuncs/
+asm/
+assets/
+*.ld
+.venv/
+__pycache__/
+include/
+# Local reference clones (templates; vpw64recomp has no licence, so do not vendor it)
+reference/

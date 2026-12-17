@@ -1,0 +1,4 @@
+// Hand-identified symbols. Format: name = 0xVRAM; // type:func size:0x..
+entrypoint = 0x80000400; // type:func
+game_main = 0x80004820; // type:func
+dma_copy = 0x80000FC0; // type:func

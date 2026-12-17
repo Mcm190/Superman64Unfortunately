@@ -1,0 +1,81 @@
+# splat config for Superman (Europe) (En,Fr,De,Es,It,Nl) — first pass, 2026-12-17.
+#
+# Recon (see docs/ROADMAP.md):
+#  - entry stub @ rom 0x1000: clears bss 0x800E0CC0 +0x67520, sp 0x800EC3B0, jumps 0x80004820
+#  - main CPU code ends rom 0xD4C50 (vram 0x800D4050); RSP ucode text (incl. F3DEX 1.23) follows
+#  - seg2: rom 0xE18C0-0xF47A0 -> vram 0x801481E0 (DMA'd at boot by 0x80004A20; sits on main bss end)
+#  - ovl:  rom 0x1CA4F0-0x1CD660 -> vram 0x8026B000 (DMA'd by 0x8001C05C, then jal 0x8026CBA0)
+#  - func_80000FC0 = dma_copy(rom_start, vram, size)
+#  - segment table at vram 0x8016035C (rom 0x104F4C): {rom_start, rom_end, vram_start, vram_end};
+#    everything else it lists is data (0x02xxxxxx / 0x06xxxxxx segmented level/object data).
+name: Superman (Europe)
+sha1: 326378f4c05ca48b69d29ca1c72ab8e19b6ee10d
+options:
+  basename: superman64
+  target_path: roms/baserom.eu.z64
+  elf_path: build/superman64.elf
+  base_path: ..
+  platform: n64
+  compiler: IDO
+
+  asm_path: build/splat/asm
+  src_path: build/splat/src
+  build_path: build/splat
+  asset_path: build/splat/assets
+  ld_script_path: build/splat/superman64.ld
+
+  find_file_boundaries: True
+  o_as_suffix: True
+  use_legacy_include_asm: False
+  mips_abi_float_regs: o32
+
+  symbol_addrs_path:
+    - symbols/symbol_addrs.txt
+  undefined_funcs_auto_path: build/splat/undefined_funcs_auto.txt
+  undefined_syms_auto_path: build/splat/undefined_syms_auto.txt
+
+  libultra_symbols: True
+  hardware_regs: True
+
+  rodata_string_guesser_level: 2
+  data_string_guesser_level: 2
+
+segments:
+  - name: header
+    type: header
+    start: 0x0
+
+  - name: ipl3
+    type: bin
+    start: 0x40
+
+  - name: main
+    type: code
+    start: 0x1000
+    vram: 0x80000400
+    bss_size: 0x67520
+    subsegments:
+      - [0x1000, asm]
+      - [0xD4C50, data]  # RSP ucode text (rspboot/F3DEX/audio) then .data
+
+  - name: seg2
+    type: code
+    start: 0xE18C0
+    vram: 0x801481E0
+    subsegments:
+      - [0xE18C0, asm]
+      - [0xF4100, data]
+
+  - [0xF47A0, bin, data_f47a0]
+
+  - name: ovl_8026B000
+    type: code
+    start: 0x1CA4F0
+    vram: 0x8026B000
+    exclusive_ram_id: ovl_8026B000
+    subsegments:
+      - [0x1CA4F0, asm]
+      - [0x1CD588, data]
+
+  - [0x1CD660, bin, data_1cd660]
+  - [0x800000]

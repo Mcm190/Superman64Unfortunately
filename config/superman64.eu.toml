@@ -1,0 +1,34 @@
+# N64Recomp config — Superman (Europe). Paths are relative to this file. Run:
+#   lib/N64Recomp/build/N64Recomp config/superman64.eu.toml
+[input]
+entrypoint = 0x80000400
+rom_file_path = "../roms/baserom.eu.z64"
+symbols_file_path = "../symbols/superman64.eu.syms.toml"
+output_func_path = "../build/RecompiledFuncs"
+bss_section_suffix = "_bss"
+
+[patches]
+# TEMPORARY: privileged-instruction (cop0/cache/eret/TLB) libultra functions, stubbed only so the
+# recompiler runs end to end. Replace by naming them correctly in symbols/renames.txt so N64Recomp
+# ignores them and N64ModernRuntime supplies host versions. Stubbing osGetCount etc. WILL break timing.
+stubs = [
+    "func_800BE840",  # exception handler (__osException)
+    "func_800BED84",  # exception handler tail
+    "func_800BEE6C",  # exception handler (mfc0 SR)
+    "func_800BEFC4",  # exception return (eret)
+    "func_800C0C80",  # SR read/write (osSetIntMask?)
+    "func_800C33D0",  # cache op (osInvalICache?)
+    "func_800C3B00",  # mtc0 SR (__osSetSR?)
+    "func_800C3B10",  # mfc0 SR (__osGetSR?)
+    "func_800C5ED0",  # TLB (osMapTLB?)
+    "func_800C7B50",  # mfc0 Count (osGetCount?)
+    "func_800CD7E0",  # cache op (osInvalDCache?)
+    "func_800CD860",  # cache op (osWritebackDCache?)
+    "func_800CEFD0",  # mtc0 Compare (__osSetCompare?)
+    "func_800CF9F0",  # SR disable (__osDisableInt?)
+    "func_800CFA10",  # SR restore (__osRestoreInt?)
+    "func_800D19B0",  # TLB (osUnmapTLBAll?)
+    "func_800D3250",  # cache op (osWritebackDCacheAll?)
+]
+ignored = [
+]
