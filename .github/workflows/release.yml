@@ -1,0 +1,174 @@
+# Builds the Linux AppImage and the Windows zip. Neither contains game code: the program builds it on the
+# player's machine from their own ROM (src/launcher.cpp), so no ROM is needed here.
+#
+# Every push to main, and a manual run, builds both and keeps them as workflow artifacts.
+# Pushing a tag vX.Y.Z also publishes them as the GitHub release X.Y.Z (notes: .github/release-notes.md).
+name: Build and release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned AppImage tools (same pins as FASTFusion-Recomp), each checked against its sha256.
+  APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+  APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+  APPIMAGE_RUNTIME_URL: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+  APPIMAGE_RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+
+jobs:
+  linux:
+    name: Linux AppImage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; else v="$(sed -n 's/.*version_string *= *"\([^"]*\)".*/\1/p' src/main.cpp | head -1)-dev.${GITHUB_SHA::7}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Version: $v"
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake clang lld pkg-config libsdl2-dev libgtk-3-dev libdbus-1-dev \
+            libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxext-dev file
+
+      - name: Apply patches
+        run: tools/apply_patches.sh
+
+      - name: Fetch zig
+        run: tools/fetch_zig.sh linux
+
+      - name: Build N64Recomp and RSPRecomp
+        run: |
+          cmake -S tools/recomp-tools -B build/recomp-tools -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build/recomp-tools --target N64RecompCLI RSPRecomp
+
+      - name: Build
+        run: |
+          cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DSUPERMAN64_RECOMP_TOOLS="$PWD/build/recomp-tools/N64Recomp" -DSUPERMAN64_ZIG_DIR="$PWD/build/zig"
+          cmake --build build/linux
+
+      - name: Package
+        run: |
+          mkdir -p build/dl
+          curl -fsSL --proto '=https' -o build/dl/appimagetool "$APPIMAGETOOL_URL"
+          curl -fsSL --proto '=https' -o build/dl/runtime-x86_64 "$APPIMAGE_RUNTIME_URL"
+          echo "$APPIMAGETOOL_SHA256  build/dl/appimagetool" | sha256sum -c
+          echo "$APPIMAGE_RUNTIME_SHA256  build/dl/runtime-x86_64" | sha256sum -c
+          chmod +x build/dl/appimagetool
+          export APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$PWD/build/dl/appimagetool" APPIMAGE_RUNTIME="$PWD/build/dl/runtime-x86_64"
+          tools/package.sh linux "${{ steps.version.outputs.version }}" build/linux dist
+          rm -rf dist/stage-linux
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    name: Windows zip
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; else v="$(sed -n 's/.*version_string *= *"\([^"]*\)".*/\1/p' src/main.cpp | head -1)-dev.${GITHUB_SHA::7}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Version: $v"
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          # Wine runs the build's own helper programs (RT64's file_to_c), which are Windows programs here.
+          sudo apt-get install -y ninja-build cmake zip unzip wine wine64
+
+      - name: Apply patches
+        run: tools/apply_patches.sh
+
+      - name: Fetch the cross toolchain, SDL2 and Windows zig
+        run: |
+          tools/fetch_win_deps.sh
+          tools/fetch_zig.sh windows
+
+      - name: Prepare Wine
+        run: |
+          export WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml="
+          wineboot --init || true
+          wineserver -w || true
+
+      - name: Build N64Recomp.exe and RSPRecomp.exe
+        run: |
+          cmake -S tools/recomp-tools -B build/recomp-tools-win -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig-windows.cmake"
+          cmake --build build/recomp-tools-win --target N64RecompCLI RSPRecomp
+
+      - name: Build
+        env:
+          WINEDEBUG: -all
+          WINEDLLOVERRIDES: "mscoree,mshtml="
+        run: |
+          cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig-windows.cmake" \
+            -DSUPERMAN64_RECOMP_TOOLS="$PWD/build/recomp-tools-win/N64Recomp" -DSUPERMAN64_ZIG_DIR="$PWD/build/zig-windows"
+          cmake --build build-win
+
+      - name: Package
+        run: |
+          tools/package.sh windows "${{ steps.version.outputs.version }}" build-win dist
+          rm -rf dist/stage-windows
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ linux, windows ]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          ls -la dist
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          gh release create "$tag" dist/* --title "Superman 64 Recompiled ${tag#v}" --notes-file .github/release-notes.md

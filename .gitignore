@@ -6,6 +6,7 @@
 roms/
 # Generated / build output
 build/
+build-win/
 generated/
 RecompiledFuncs/
 asm/
@@ -16,3 +17,4 @@ __pycache__/
 /include/macro.inc
 # Local reference clones (templates; vpw64recomp has no licence, so do not vendor it)
 reference/
+dist/

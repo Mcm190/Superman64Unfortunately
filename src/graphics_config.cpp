@@ -23,13 +23,14 @@ GraphicsConfig defaults() {
     GraphicsConfig c{};
     c.developer_mode = false;
     c.res_option = Resolution::Auto;
+    c.res_manual_height = 0;
     c.wm_option = WindowMode::Windowed;
     c.hr_option = HUDRatioMode::Clamp16x9;
     c.api_option = GraphicsApi::Auto;
     c.ar_option = AspectRatio::Expand;
     c.msaa_option = Antialiasing::MSAA4X;
     c.rr_option = RefreshRate::Original;  // Display/Manual interpolate; clean only once matrices are tagged
-    c.hpfb_option = HighPrecisionFramebuffer::Auto;
+    c.hpfb_option = HighPrecisionFramebuffer::On;  // no 16-bit colour banding
     c.rr_manual_value = 120;
     c.ds_option = 1;
     return c;
@@ -62,7 +63,10 @@ void save(const GraphicsConfig& c) {
         { "window_width", window_settings.width },
         { "window_height", window_settings.height },
         { "developer_mode", c.developer_mode },
-        { "remove_letterbox", enhancements.remove_letterbox }, // full-height 3D view in gameplay
+        { "render_height", c.res_manual_height },     // 0 = window resolution; else 720, 1080, 1440, 2160
+        { "remove_letterbox", enhancements.remove_letterbox }, // start in DISPLAY NORMAL (no cinema bars)
+        { "fog", enhancements.fog },
+        { "full_draw_distance", enhancements.full_draw_distance },
         { "rumble", enhancements.rumble },                     // controller rumble (saves still work)
     };
     std::ofstream out(config_path);
@@ -93,6 +97,9 @@ void superman64::graphics::load(const std::filesystem::path& path) {
             read(j, "developer_mode", c.developer_mode);
             read(j, "remove_letterbox", enhancements.remove_letterbox);
             read(j, "rumble", enhancements.rumble);
+            read(j, "render_height", c.res_manual_height);
+            read(j, "fog", enhancements.fog);
+            read(j, "full_draw_distance", enhancements.full_draw_distance);
         } catch (const json::exception& e) {
             std::fprintf(stderr, "graphics.json: %s; using defaults\n", e.what());
         }
@@ -122,6 +129,44 @@ void superman64::graphics::set_window_size(int width, int height) {
 
 const superman64::graphics::Enhancements& superman64::graphics::enhancements_config() {
     return enhancements;
+}
+
+void superman64::graphics::apply_graphics(const GraphicsConfig& config) {
+    set_graphics_config(config);
+    save(config);
+}
+
+void superman64::graphics::apply_enhancements(const Enhancements& e) {
+    enhancements = e;
+    save(get_graphics_config());
+}
+
+extern "C" int superman64_fog_enabled(void) {
+    return enhancements.fog ? 1 : 0;
+}
+
+// DRAW DISTANCE: the level's own view distance, as the game set it, and the value to use instead. FULL reaches
+// across the whole map (72 x 72 cells of 512 units at most); the culling grid and draw list are sized to it
+// (src/world_cull.cpp).
+static int32_t game_view_distance = 0;
+constexpr int32_t kFullViewDistance = 96 * 512;
+
+static int32_t view_distance_for(int32_t game_value) {
+    if (!enhancements.full_draw_distance) return game_value;
+    return std::max(game_value, kFullViewDistance);
+}
+
+extern "C" int32_t superman64_view_distance(int32_t game_value) {
+    game_view_distance = game_value;
+    return view_distance_for(game_value);
+}
+
+int32_t superman64::graphics::current_view_distance() {
+    return game_view_distance > 0 ? view_distance_for(game_view_distance) : 0;
+}
+
+extern "C" int superman64_aspect_is_expand(void) {
+    return ultramodern::renderer::get_graphics_config().ar_option == ultramodern::renderer::AspectRatio::Expand ? 1 : 0;
 }
 
 extern "C" int superman64_remove_letterbox(void) {

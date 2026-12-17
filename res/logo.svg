@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Loader banner: the icon (icon.svg) and the port's name. Rendered to res/logo.png by tools/make_icon.py. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 820 256" width="820" height="256">
+  <image href="icon.svg" x="0" y="0" width="256" height="256"/>
+  <g transform="translate(282,0) skewX(-10)" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-weight="bold">
+    <text x="36" y="128" font-size="78" fill="#ffd21f" stroke="#c4161c" stroke-width="6" paint-order="stroke"
+          stroke-linejoin="round" letter-spacing="2">SUPERMAN</text>
+    <text x="44" y="190" font-size="40" fill="#ffffff" letter-spacing="7">64 RECOMPILED</text>
+  </g>
+</svg>

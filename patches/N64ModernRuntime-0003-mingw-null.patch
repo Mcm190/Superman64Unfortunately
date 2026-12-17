@@ -1,0 +1,14 @@
+diff --git a/ultramodern/include/ultramodern/ultra64.h b/ultramodern/include/ultramodern/ultra64.h
+index 31eb106..2f63c12 100644
+--- a/ultramodern/include/ultramodern/ultra64.h
++++ b/ultramodern/include/ultramodern/ultra64.h
+@@ -46,6 +46,9 @@ typedef uint8_t u8;
+ #  endif
+ #endif
+ 
++// Host code must see the C library's NULL. MinGW's headers don't define it before this point
++// (glibc's do), and the guest-pointer fallback below would leak into libc's inline functions.
++#include <stddef.h>
+ #ifndef NULL
+ #define NULL (PTR(void) 0)
+ #endif

@@ -2,7 +2,8 @@
 // Audio queueing and window setup are adapted from Zelda64Recomp (src/main/main.cpp, GPL-3.0).
 //
 // Usage: Superman64Recompiled [path/to/rom.z64]
-//   The ROM is validated and stored in the app data folder on first run; afterwards it can be omitted.
+//   With no ROM stored yet, the setup window asks for one. The game code is then built from it on this machine
+//   (src/launcher.cpp) and loaded (src/gamelib_host.cpp); afterwards the program starts straight into the game.
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -44,12 +45,10 @@
 #include "superman_render.h"
 #include "superman_pak.h"
 #include "superman_graphics.h"
+#include "superman_icon.h"
+#include "gamelib_host.h"
 
-namespace superman64 {
-void register_overlays();
-}
-
-static const std::string version_string = "0.0.1";
+static const std::string version_string = "1.0.0";
 static const std::u8string game_id = u8"superman64.n64.eu";
 static std::atomic<uint64_t> audio_task_count{0};
 extern std::atomic<uint64_t> superman64_dl_count; // src/rt64_render_context.cpp
@@ -90,6 +89,12 @@ static ultramodern::renderer::WindowHandle create_window(ultramodern::gfx_callba
     if (window == nullptr) {
         message_box(SDL_GetError());
         std::exit(EXIT_FAILURE);
+    }
+    // Title bar / taskbar / alt-tab icon (on Windows the exe's own icon comes from res/superman64.rc).
+    if (SDL_Surface* icon = SDL_CreateRGBSurfaceWithFormatFrom(const_cast<uint8_t*>(kSupermanIconRGBA),
+            kSupermanIconSize, kSupermanIconSize, 32, kSupermanIconSize * 4, SDL_PIXELFORMAT_RGBA32)) {
+        SDL_SetWindowIcon(window, icon);
+        SDL_FreeSurface(icon);
     }
 #if defined(SDL_VIDEO_DRIVER_X11) && !defined(_WIN32)
     {
@@ -287,6 +292,7 @@ static bool get_input(int controller_num, uint16_t* buttons, float* x, float* y)
 }
 
 static void set_rumble(int controller_num, bool rumble) {
+    if (!superman64::graphics::enhancements_config().rumble) rumble = false; // PC OPTIONS > RUMBLE OFF
     if (controller_num == 0 && controller != nullptr) {
         SDL_GameControllerRumble(controller, rumble ? 0xFFFF : 0, rumble ? 0xFFFF : 0, rumble ? 1000 : 0);
     }
@@ -344,6 +350,39 @@ static void handle_window_event(const SDL_Event& event) {
 // sets VI_ORIGIN_REG) before the game starts, or it dereferences a null mode.
 static std::u8string pending_game_id;
 
+// Reverse-engineering aid: SUPERMAN64_RDRAM_DUMP="t1,t2,..." writes the game's 8 MiB of RDRAM, in N64 (big-endian)
+// byte order, to rdram_<t>.bin in the working directory at each listed second since launch.
+static void debug_rdram_dump() {
+    static std::vector<uint32_t> times = [] {
+        std::vector<uint32_t> v;
+        if (const char* env = std::getenv("SUPERMAN64_RDRAM_DUMP")) {
+            for (const char* p = env; *p;) {
+                char* end;
+                unsigned long t = std::strtoul(p, &end, 10);
+                if (end == p) break;
+                v.push_back((uint32_t)t);
+                p = *end ? end + 1 : end;
+            }
+        }
+        return v;
+    }();
+    extern uint8_t* game_rdram_ptr();
+    uint8_t* rdram = game_rdram_ptr();
+    if (times.empty() || rdram == nullptr) return;
+    uint32_t now = SDL_GetTicks() / 1000;
+    for (auto it = times.begin(); it != times.end();) {
+        if (now < *it) { ++it; continue; }
+        std::vector<uint8_t> be(0x800000);
+        for (size_t i = 0; i < be.size(); i++) be[i] = rdram[i ^ 3];
+        std::string name = "rdram_" + std::to_string(*it) + ".bin";
+        if (FILE* f = std::fopen(name.c_str(), "wb")) { std::fwrite(be.data(), 1, be.size(), f); std::fclose(f); }
+        std::printf("[debug] wrote %s\n", name.c_str());
+        it = times.erase(it);
+    }
+}
+
+extern "C" void superman64_set_window_aspect(float aspect);
+
 static void update_gfx(void*) {
     if (!pending_game_id.empty() && ultramodern::renderer::get_vi_regs()->VI_ORIGIN_REG != 0) {
         recomp::start_game(pending_game_id);
@@ -360,6 +399,17 @@ static void update_gfx(void*) {
         input::handle_event(event);
     }
     input::update_state();
+    debug_rdram_dump();
+
+    // PC OPTIONS > FULLSCREEN (set from the game thread): make the window match.
+    if (window != nullptr) {
+        int w = 0, h = 0;
+        SDL_GetWindowSize(window, &w, &h);
+        if (w > 0 && h > 0) superman64_set_window_aspect((float)w / (float)h);
+        bool want = ultramodern::renderer::get_graphics_config().wm_option == ultramodern::renderer::WindowMode::Fullscreen;
+        bool is = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
+        if (want != is) SDL_SetWindowFullscreen(window, want ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    }
 
     // Bring-up diagnostics: once a second, report how many display lists and audio tasks ran.
     static uint32_t last_report = 0;
@@ -498,11 +548,16 @@ gpr get_entrypoint_address();
 // The EU build's main thread (func_80004918) switches on osTvType and only proceeds for PAL (0);
 // NTSC (1) and MPAL (2) fall into an infinite loop. librecomp's init writes NTSC, so override it.
 // Note: the game then sets up its scheduler for 50 Hz, while ultramodern's VI clock runs at 60 Hz.
+static uint8_t* game_rdram = nullptr; // for the debug RDRAM dump below
+
 static void on_game_init(uint8_t* rdram, recomp_context* ctx) {
     (void)ctx;
+    game_rdram = rdram;
     constexpr gpr osTvType = (gpr)(int32_t)0x80000300;
     MEM_W(0, osTvType) = 0; // OS_TV_PAL
 }
+
+uint8_t* game_rdram_ptr() { return game_rdram; }
 
 static std::string get_game_thread_name(const OSThread* t) {
     return "[Game] " + std::to_string(t->id);
@@ -515,19 +570,8 @@ static std::filesystem::path get_app_folder_path() {
     return path;
 }
 
-static const char* rom_error_string(recomp::RomValidationError err) {
-    switch (err) {
-        case recomp::RomValidationError::Good: return "OK";
-        case recomp::RomValidationError::FailedToOpen: return "failed to open the file";
-        case recomp::RomValidationError::NotARom: return "not an N64 ROM";
-        case recomp::RomValidationError::IncorrectRom: return "wrong game (expected Superman (Europe))";
-        case recomp::RomValidationError::NotYet: return "not supported yet";
-        case recomp::RomValidationError::IncorrectVersion: return "wrong version (expected Superman (Europe))";
-        default: return "unknown error";
-    }
-}
-
 int main(int argc, char** argv) {
+    SDL_SetMainReady();
     recomp::Version project_version{};
     if (!recomp::Version::from_string(version_string, project_version)) {
         std::fprintf(stderr, "Invalid version string: %s\n", version_string.c_str());
@@ -561,22 +605,11 @@ int main(int argc, char** argv) {
     entry.on_init_callback = on_game_init;
     recomp::register_game(entry);
 
-    superman64::register_overlays();
-
     std::u8string id = game_id;
-    if (argc > 1) {
-        recomp::RomValidationError err = recomp::select_rom(std::filesystem::path(argv[1]), id);
-        if (err != recomp::RomValidationError::Good) {
-            std::fprintf(stderr, "ROM rejected: %s\n", rom_error_string(err));
-            return EXIT_FAILURE;
-        }
-    } else {
-        recomp::check_all_stored_roms();
-        if (!recomp::is_rom_valid(id)) {
-            std::fprintf(stderr, "Usage: %s path/to/Superman (Europe).z64\n", argv[0]);
-            return EXIT_FAILURE;
-        }
+    if (!superman64::launcher::prepare(app_folder, argc > 1 ? std::filesystem::path(argv[1]) : std::filesystem::path{})) {
+        return EXIT_FAILURE;
     }
+    superman64::register_overlays();
 
     recomp::rsp::callbacks_t rsp_callbacks{ .get_rsp_microcode = get_rsp_microcode };
     ultramodern::renderer::callbacks_t renderer_callbacks{ .create_render_context = superman64::renderer::create_render_context };

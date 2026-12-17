@@ -10,7 +10,7 @@ for t in "$@"; do last=$t; done
 SDL_VIDEODRIVER=x11 timeout $((last + 5)) ./build/Superman64Recompiled roms/baserom.eu.z64 > build/run.log 2>&1 &
 start=$(date +%s)
 sleep 3
-win=$(grep -o 'X11 window: 0x[0-9a-f]*' build/run.log | awk '{print $3}')
+win=$(grep -o '^X11 window: 0x[0-9a-f]*' build/run.log | awk '{print $3}')
 [ -n "$win" ] || { echo "no X11 window id in build/run.log"; exit 1; }
 for t in "$@"; do
     now=$(date +%s)

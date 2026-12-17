@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Superman 64 Recompiled: the port's own mark (a cape swoosh behind a slanted "64"), drawn for this project.
+     Nothing in it comes from the game or from DC's emblem. tools/make_icon.py renders every icon from this file. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="sky" cx="0.38" cy="0.3" r="0.85">
+      <stop offset="0" stop-color="#3f7ff0"/>
+      <stop offset="0.55" stop-color="#1c46b0"/>
+      <stop offset="1" stop-color="#0a1a52"/>
+    </radialGradient>
+    <linearGradient id="cape" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#ff3b3b"/>
+      <stop offset="1" stop-color="#8e0b13"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff27a"/>
+      <stop offset="0.5" stop-color="#ffd21f"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <!-- 6 and 4 on a 60x100 grid, bars 20 thick; evenodd cuts the 6's hole -->
+    <path id="digits" fill-rule="evenodd"
+          d="M0,0 H60 V20 H20 V40 H60 V100 H0 Z M20,60 H40 V80 H20 Z
+             M72,0 H92 V50 H112 V0 H132 V100 H112 V70 H72 Z"/>
+  </defs>
+
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#sky)"/>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="3"/>
+
+  <!-- speed streaks -->
+  <g stroke="#ffe680" stroke-linecap="round" opacity="0.85">
+    <line x1="30" y1="196" x2="78" y2="172" stroke-width="7"/>
+    <line x1="40" y1="216" x2="104" y2="184" stroke-width="5"/>
+    <line x1="58" y1="230" x2="98" y2="210" stroke-width="4"/>
+  </g>
+
+  <!-- cape, blowing out to the right with a rippled trailing edge -->
+  <path d="M46,64 C104,34 178,30 238,40 C226,56 244,70 230,88 C246,102 228,120 240,140
+           C206,124 170,124 140,138 C112,150 84,146 62,128 Z" fill="url(#cape)"/>
+  <path d="M46,64 C104,34 178,30 238,40" fill="none" stroke="#ffffff" stroke-opacity="0.4" stroke-width="3"/>
+  <path d="M120,58 C150,70 182,76 226,74 M104,92 C140,100 178,104 222,104" fill="none"
+        stroke="#6d0910" stroke-opacity="0.45" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- 64: navy halo, red outline, gold face -->
+  <g transform="translate(50,104) scale(0.98) skewX(-12) translate(10,0)">
+    <use href="#digits" fill="#0a1a52" stroke="#0a1a52" stroke-width="22" stroke-linejoin="round"/>
+    <use href="#digits" fill="#c4161c" stroke="#c4161c" stroke-width="12" stroke-linejoin="round"/>
+    <use href="#digits" fill="url(#gold)"/>
+  </g>
+</svg>

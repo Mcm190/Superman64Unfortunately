@@ -123,3 +123,60 @@ in one carries over to the other, applies instantly with no restart, and is save
 AppImage (Linux) and a Windows .exe. Neither ships game code: on first run you point it at your ROM
 and it builds the native game (see Distribution model). FASTFusion-Recomp builds Windows natively in
 MSYS2 UCRT64 (`tools/setup_windows.ps1`, `tools/package_fast.sh`).
+
+## PC OPTIONS menu: findings and hook plan (2026-12-17, in progress)
+
+Release gate: this menu (resolution, frame rate, fog at least) ships before 1.0.0.
+
+Pause menu = `func_800A4498` (8 item slots, jump table `jtbl_800DF35C` labels, `jtbl_800DF37C` confirm).
+- Slots: 0 RESUME, 1 SOUND, 2 MUSIC, 3 DISPLAY, **4 unused (always skipped) -> becomes PC OPTIONS**, 5 RESTART, 6 STORY, 7 QUIT.
+- Cursor `D_80144240` (s16); `D_80144244`/`D_80144242` vertical/horizontal stick debounce; held buttons `D_800EA3A8` (u16, N64 bits:
+  A 0x8000, B 0x4000, START 0x1000, DU 0x800, DD 0x400, DL 0x200, DR 0x100); stick X/Y `D_800EA3A0`/`D_800EA3A4` (s8, /0x30, +Y = up).
+  Actions fire on button release: `D_8014424A` latch, `D_80144246` held flag. Sub-state `D_80182CC4` (1-3 = dialogs). Frame counter `D_800D64E8`.
+- Language `D_8017A628`; pause string table `D_8017A800 + lang*0x30` (12 ptrs: RESTART, SOUND, MUSIC, DISPLAY, STORY, QUIT, VERTICAL, HORIZONTAL, CINEMA, NORMAL, RESUME, 0).
+- Text: `func_8009CB08(a0 str, a1 x, a2 y, a3 alpha, sp+0x10 f scale_x, sp+0x14 f scale_y, sp+0x18 1=centred)`; x 160 = centre;
+  items drawn at y = sp+0x64 base (-16 in levels) + 0x40 + n*24; selected item blinks alpha 0xFF/0x7F on (frame & 0xF) >= 8.
+  Before text the menu emits `E7000000 00000000` (pipesync) and `ED000000 005003C0` (scissor 320x240) at DL head `D_800F2D34`.
+- Hooks (none in delay slots, checked):
+  - entry (no before_vram): `if (superman64_pc_menu_frame(rdram, ctx)) return;` - draws/handles the sub-screen while active.
+  - before 0x800A53F8: if slot (`MEM_H(0x6E, sp)`) == 4, write "PC OPTIONS" to sp+0x70 and `goto L_800A5474;` (draw path).
+  - before 0x800A5094: `MEM_H(0x64, ctx->r29) -= 12;` (recentre 8 items).
+  - before 0x800A5680: `goto L_800A56A0;` and before 0x800A5764: `goto L_800A5784;` (stop the cursor skipping slot 4).
+  - before 0x800A5DC0 (slot 4 confirm): `superman64_pc_menu_open(); goto L_800A5E2C;`.
+  - Close the sub-screen on button *release*, then zero `D_8014424A`/`D_80144246` and set cursor 4. Reset if `D_800D64E8` jumped (menu closed by START).
+- Main-menu Options (strings at ROM 0x4876xx, data_1cd660) not yet located: needs the same entry, sharing the screen code.
+
+Fog: `gSPFogPosition(D_800D69B4 min, D_800D69B8 max)` (990..1000 in the first level), colour `D_800D69BC/C0/C4` (also the sky fill).
+FOG OFF = zero the fog word at its 7 stores: 0x8007B75C t7 (func_8007B25C), 0x8007BF28 t5 and 0x8007BFF4 t5 (func_8007BA18),
+0x8009F528 t9 (func_8009E644), 0x800A958C t9 (func_800A8EF0), 0x800AB1EC t1 (func_800AAB80), 0x800B109C t8 (func_800B0590).
+
+Draw distance FULL: hook `guPerspective` entry (0x800C3D80) and scale the far plane float at `MEM_W(0x14, ctx->r29)`; then check
+whether the game also culls objects by distance.
+
+Letterbox: `D_8017A698` (view mode, 0 = CINEMA, 1 = NORMAL) starts at 0 (bss). Replace the forced override in the view_setup hook with
+a one-shot "start in NORMAL" so the game's own DISPLAY option works and shows the truth.
+
+Resolution presets: runtime patch 0004 adds `GraphicsConfig::res_manual_height`; rt64_render_context maps it to Manual, h/240.
+Planned items: RESOLUTION (AUTO/720P/1080P/1440P/4K), ASPECT (WIDE/ORIGINAL), FULLSCREEN, FRAME RATE (ORIGINAL/60/120),
+ANTI ALIASING, FOG, DRAW DISTANCE (GAME/FULL), RUMBLE, BACK; controls remapping after. Uppercase only: lowercase glyphs are volume bars.
+
+Also seen: with rumble on, boot still shows "INSERT THE CONTROLLER PAK" / "IF YOU WANT TO USE RUMBLE PAKS..." swap prompts; fix so both work silently.
+Debug aid: `SUPERMAN64_RDRAM_DUMP="t1,t2"` writes big-endian RDRAM dumps (rdram_<t>.bin) at those seconds.
+
+## World culling and draw distance (done: src/world_cull.cpp)
+
+- `func_8000BF20` runs a frame's world culling. `func_8000B110` clears a 31x31 grid of 512-unit cells
+  (`D_8013BA00`, centred on the camera cell) and casts 16 rays across at least +-62 degrees out to the view
+  distance (`D_8013B92C`), plus one straight ahead at 1.25x. Ray endpoints: `x += cos(-yaw) * d`, `z += sin(-yaw) * d`
+  (`func_800CFF00` is cos, `func_800BE680` is sin). A ray that crosses a tile with flag 4 or 8 marks the cells after
+  it with 8 or 0x10; the passes for other floors only take those cells.
+- `func_8000B294` turns one floor's marked cells into draw entries (tile id, distance^2, position relative to the
+  camera cell), capped at 300 (`D_800D6794`). `func_8000B9A4` sorts by distance (`func_8000B8A0`, ascending) and
+  draws: G_CLEARGEOMETRYMODE 0x3000, translate + Y-rotate matrices (guTranslate / guRotate), G_MTX load, view matrix
+  `D_8013B990`, rotate, optional extra matrix `D_800D6780[desc[6]]`, G_DL tile display list.
+- Per-frame buffers: `D_800F2D40 + n * 0x245E0`, matrices at +0x268 (0x18000 bytes), display list at +0x18268.
+- The replacement casts a ray per half cell of arc, grows the marked area by one cell, sizes the grid to the
+  distance, drops the 300 cap and writes its matrices and commands to RDRAM 0x80820000+ (4 regions of 0x1C0000, one
+  per game frame buffer), reached by a G_DL branch from the frame's list and branching back.
+  `SUPERMAN64_CULL_COMPARE=1` runs both and logs cells only the game would draw (expected: none);
+  `SUPERMAN64_CULL_ORIGINAL=1` runs the game's own.

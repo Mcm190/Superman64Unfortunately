@@ -1,0 +1,14 @@
+diff --git a/ultramodern/include/ultramodern/config.hpp b/ultramodern/include/ultramodern/config.hpp
+index a8cd8e0..acc0cfa 100644
+--- a/ultramodern/include/ultramodern/config.hpp
++++ b/ultramodern/include/ultramodern/config.hpp
+@@ -71,6 +71,9 @@ namespace ultramodern {
+             HighPrecisionFramebuffer hpfb_option;
+             int rr_manual_value;
+             int ds_option;
++            // With res_option Auto: 0 renders at the window's resolution; otherwise the output height
++            // to render at (720, 1080, 1440, 2160...), independent of the window size.
++            int res_manual_height = 0;
+ 
+             virtual ~GraphicsConfig() = default;
+ 

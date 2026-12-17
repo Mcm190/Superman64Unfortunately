@@ -70,7 +70,13 @@ void set_application_user_config(RT64::Application* application, const GraphicsC
     switch (config.res_option) {
         default:
         case Resolution::Auto:
-            application->userConfig.resolution = RT64::UserConfiguration::Resolution::WindowIntegerScale;
+            if (config.res_manual_height > 0) {
+                // A fixed render height (PC OPTIONS > RESOLUTION): 1080 is 4.5x the N64's 240 lines.
+                application->userConfig.resolution = RT64::UserConfiguration::Resolution::Manual;
+                application->userConfig.resolutionMultiplier = config.res_manual_height / 240.0;
+            } else {
+                application->userConfig.resolution = RT64::UserConfiguration::Resolution::WindowIntegerScale;
+            }
             application->userConfig.downsampleMultiplier = 1;
             break;
         case Resolution::Original:

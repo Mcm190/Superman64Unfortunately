@@ -41,13 +41,14 @@ func = "music_stop_and_wait"
 before_vram = 0x80002E14
 text = "{ void yield_self_1ms(uint8_t* rdram); yield_self_1ms(rdram); }"
 
-# view_setup switches on the view mode in $t6: mode 0 is the letterboxed in-game view (320x208
-# viewport, scissor lines 32-208, aspect 1.818), mode 1 is full screen (320x240, aspect 4:3). With
-# "remove_letterbox" on, mode 0 is drawn as mode 1. The game's mode variable is left untouched.
+# view_setup switches on the view mode in $t6 (D_8017A698): mode 0 is the letterboxed CINEMA view (320x208
+# viewport, scissor lines 32-208), mode 1 is NORMAL full screen (320x240), 2-10 animate between them. The variable
+# is bss, so the game starts in CINEMA. With "remove_letterbox" on, the first gameplay view starts in NORMAL
+# instead; after that the game's own pause option DISPLAY NORMAL/CINEMA is respected.
 [[patches.hook]]
 func = "view_setup"
 before_vram = 0x8007AA94
-text = "{ extern int superman64_remove_letterbox(void); if (ctx->r14 == 0 && superman64_remove_letterbox()) ctx->r14 = 1; }"
+text = "{ extern int superman64_remove_letterbox(void); static int started = 0; if (!started) { started = 1; if (ctx->r14 == 0 && superman64_remove_letterbox()) { MEM_H(0, (gpr)(int32_t)0x8017A698) = 1; ctx->r14 = 1; } } }"
 
 # pak_probe saves to the first port with a pak, unless the port's rumble flag (D_800E9098, set when
 # osMotorInit succeeds) says it holds a Rumble Pak. With rumble on, port 1 reports a Rumble Pak so the
@@ -58,3 +59,127 @@ text = "{ extern int superman64_remove_letterbox(void); if (ctx->r14 == 0 && sup
 func = "pak_probe"
 before_vram = 0x80003164
 text = "{ extern int superman64_rumble_and_saves(void); if (superman64_rumble_and_saves()) ctx->r15 = 0; }"
+
+# ---- PC OPTIONS in the pause menu (func_800A4498; docs/ROADMAP.md "PC OPTIONS menu") ----
+# The pause menu has 8 item slots; slot 4 is unused and always skipped. It becomes PC OPTIONS.
+[[patches.hook]]
+func = "func_800A4498"
+text = "{ extern int superman64_pc_menu_frame(uint8_t*, recomp_context*); if (superman64_pc_menu_frame(rdram, ctx)) return; }"
+
+# Item label: slot 4 gets its text and goes straight to the draw path.
+[[patches.hook]]
+func = "func_800A4498"
+before_vram = 0x800A53F8
+text = "{ extern void superman64_pc_menu_label(uint8_t*, gpr); if (MEM_H(0x6E, ctx->r29) == 4) { superman64_pc_menu_label(rdram, ctx->r29 + 0x70); goto L_800A5474; } }"
+
+# One more line: move the list up half a line so it stays centred.
+[[patches.hook]]
+func = "func_800A4498"
+before_vram = 0x800A5094
+text = "{ MEM_H(0x64, ctx->r29) = MEM_H(0x64, ctx->r29) - 12; }"
+
+# Cursor moving down / up: don't skip slot 4.
+[[patches.hook]]
+func = "func_800A4498"
+before_vram = 0x800A5680
+text = "{ goto L_800A56A0; }"
+
+[[patches.hook]]
+func = "func_800A4498"
+before_vram = 0x800A5764
+text = "{ goto L_800A5784; }"
+
+# Confirming slot 4 opens PC OPTIONS (the game's cut slot-4 dialog is never shown).
+[[patches.hook]]
+func = "func_800A4498"
+before_vram = 0x800A5DC0
+text = "{ extern void superman64_pc_menu_open(uint8_t*, uint32_t, int, uint32_t, uint32_t, int); superman64_pc_menu_open(rdram, 0x80144240, 4, 0x8014424A, 0x80144246, 0); goto L_800A5E2C; }"
+
+# ---- FOG ON/OFF: the gSPFogPosition word (fm << 16 | fo) is zeroed at each of its 7 stores, so fog alpha is 0 ----
+[[patches.hook]]
+func = "func_8007B25C"
+before_vram = 0x8007B75C
+text = "{ extern int superman64_fog_enabled(void); if (!superman64_fog_enabled()) ctx->r15 = 0; }"
+
+[[patches.hook]]
+func = "func_8007BA18"
+before_vram = 0x8007BF28
+text = "{ extern int superman64_fog_enabled(void); if (!superman64_fog_enabled()) ctx->r13 = 0; }"
+
+[[patches.hook]]
+func = "func_8007BA18"
+before_vram = 0x8007BFF4
+text = "{ extern int superman64_fog_enabled(void); if (!superman64_fog_enabled()) ctx->r13 = 0; }"
+
+[[patches.hook]]
+func = "func_8009E644"
+before_vram = 0x8009F528
+text = "{ extern int superman64_fog_enabled(void); if (!superman64_fog_enabled()) ctx->r25 = 0; }"
+
+[[patches.hook]]
+func = "func_800A8EF0"
+before_vram = 0x800A958C
+text = "{ extern int superman64_fog_enabled(void); if (!superman64_fog_enabled()) ctx->r25 = 0; }"
+
+[[patches.hook]]
+func = "func_800AAB80"
+before_vram = 0x800AB1EC
+text = "{ extern int superman64_fog_enabled(void); if (!superman64_fog_enabled()) ctx->r9 = 0; }"
+
+[[patches.hook]]
+func = "func_800B0590"
+before_vram = 0x800B109C
+text = "{ extern int superman64_fog_enabled(void); if (!superman64_fog_enabled()) ctx->r24 = 0; }"
+
+# ---- DRAW DISTANCE: the level's view distance (header +0x26, u16) is stored in D_8013B92C here. It drives the
+# far plane (func_8007B25C), the fog range, and the object culling (func_8000BF20). FULL multiplies it; the PC
+# OPTIONS menu rewrites D_8013B92C when the setting changes, so it applies without reloading the level.
+[[patches.hook]]
+func = "func_80070CBC"
+before_vram = 0x80070CF8
+text = "{ extern int32_t superman64_view_distance(int32_t); ctx->r25 = superman64_view_distance((int32_t)ctx->r25); }"
+
+# ---- PC OPTIONS in the main menu's OPTIONS (title menu 2; func_800956FC is the title screens' per-frame code) ----
+[[patches.hook]]
+func = "func_800956FC"
+text = "{ extern void superman64_title_menu_add_entry(uint8_t*); extern int superman64_pc_menu_title(uint8_t*, recomp_context*); superman64_title_menu_add_entry(rdram); if (superman64_pc_menu_title(rdram, ctx)) return; }"
+
+# String id 60 is "PC OPTIONS" (func_8009B780 builds an item's text into D_801C9660 and returns it).
+[[patches.hook]]
+func = "func_8009B780"
+text = "{ extern void superman64_pc_menu_label(uint8_t*, gpr); if ((int16_t)ctx->r4 == 60) { superman64_pc_menu_label(rdram, (gpr)(int32_t)0x801C9660); ctx->r2 = (gpr)(int32_t)0x801C9660; return; } }"
+
+# A on OPTIONS' sixth item (cursor 5; the game handles 0-4) opens PC OPTIONS.
+[[patches.hook]]
+func = "func_800956FC"
+before_vram = 0x8009A718
+text = "{ extern void superman64_pc_menu_open(uint8_t*, uint32_t, int, uint32_t, uint32_t, int); if (ctx->r24 == 5) { superman64_pc_menu_open(rdram, 0x801C950A, 5, 0, 0, 1); goto L_8009B21C; } }"
+
+# OPTIONS with its sixth item: start the list higher (y 40) and space it 26 instead of 32, so it clears the
+# "(C) TITUS 1999" footer. (func_800956FC's cursor list: y in sp+0x2E4, step at 0x80098E04 into $t7.)
+[[patches.hook]]
+func = "func_800956FC"
+before_vram = 0x80098D00
+text = "{ if (MEM_H(0, (gpr)(int32_t)0x801C9504) == 2 && MEM_H(0, (gpr)(int32_t)0x8028A664) == 6) MEM_H(0x2E4, ctx->r29) = 40; }"
+
+[[patches.hook]]
+func = "func_800956FC"
+before_vram = 0x80098E08
+text = "{ if (MEM_H(0, (gpr)(int32_t)0x801C9504) == 2 && MEM_H(0, (gpr)(int32_t)0x8028A664) == 6) ctx->r15 = ctx->r14 + 26; }"
+
+# ---- World culling and draw list (src/world_cull.cpp): sized to the draw distance, one ray per half cell ----
+[[patches.hook]]
+func = "func_8000BF20"
+text = "{ extern void superman64_cull_begin(void); superman64_cull_begin(); }"
+
+[[patches.hook]]
+func = "func_8000B110"
+text = "{ extern int superman64_cull_fill(uint8_t*, recomp_context*); if (superman64_cull_fill(rdram, ctx)) return; }"
+
+[[patches.hook]]
+func = "func_8000B294"
+text = "{ extern int superman64_cull_collect(uint8_t*, recomp_context*); if (superman64_cull_collect(rdram, ctx)) return; }"
+
+[[patches.hook]]
+func = "func_8000B9A4"
+text = "{ extern int superman64_cull_draw(uint8_t*, recomp_context*); if (superman64_cull_draw(rdram, ctx)) return; }"
