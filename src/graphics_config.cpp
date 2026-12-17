@@ -1,0 +1,133 @@
+// Graphics settings, stored as <app data>/graphics.json. Missing or invalid keys fall back to the
+// defaults below, and the file is rewritten so every option is visible and editable.
+#include <cstdio>
+#include <fstream>
+
+#include "json/json.hpp"
+#include "ultramodern/config.hpp"
+
+#include "superman_graphics.h"
+
+namespace {
+
+using namespace ultramodern::renderer;
+using json = nlohmann::json;
+
+std::filesystem::path config_path;
+superman64::graphics::WindowSettings window_settings{};
+superman64::graphics::Enhancements enhancements{};
+
+// High-end defaults: render at the window's resolution (4K on a 4K display), widen the 3D view to the
+// window's shape (16:9, 21:9, 32:9), 4x MSAA. Frame pacing stays at the game's own rate until interpolation is tagged.
+GraphicsConfig defaults() {
+    GraphicsConfig c{};
+    c.developer_mode = false;
+    c.res_option = Resolution::Auto;
+    c.wm_option = WindowMode::Windowed;
+    c.hr_option = HUDRatioMode::Clamp16x9;
+    c.api_option = GraphicsApi::Auto;
+    c.ar_option = AspectRatio::Expand;
+    c.msaa_option = Antialiasing::MSAA4X;
+    c.rr_option = RefreshRate::Original;  // Display/Manual interpolate; clean only once matrices are tagged
+    c.hpfb_option = HighPrecisionFramebuffer::Auto;
+    c.rr_manual_value = 120;
+    c.ds_option = 1;
+    return c;
+}
+
+template <typename T>
+void read(const json& j, const char* key, T& out) {
+    auto it = j.find(key);
+    if (it == j.end()) return;
+    try {
+        T value = it->template get<T>();
+        out = value;
+    } catch (const json::exception&) {
+        std::fprintf(stderr, "graphics.json: ignoring invalid value for \"%s\"\n", key);
+    }
+}
+
+void save(const GraphicsConfig& c) {
+    json j = {
+        { "resolution", c.res_option },               // Original, Original2x, Auto (= window resolution)
+        { "supersampling", c.ds_option },             // 1-4: render N times larger and downsample (Original modes)
+        { "window_mode", c.wm_option },               // Windowed, Fullscreen
+        { "aspect_ratio", c.ar_option },              // Original (4:3), Expand (match window), Manual
+        { "hud_ratio", c.hr_option },                 // Original, Clamp16x9, Full
+        { "antialiasing", c.msaa_option },            // None, MSAA2X, MSAA4X, MSAA8X
+        { "refresh_rate", c.rr_option },              // Original, Display, Manual
+        { "refresh_rate_manual", c.rr_manual_value },
+        { "high_precision_framebuffer", c.hpfb_option },
+        { "graphics_api", c.api_option },
+        { "window_width", window_settings.width },
+        { "window_height", window_settings.height },
+        { "developer_mode", c.developer_mode },
+        { "remove_letterbox", enhancements.remove_letterbox }, // full-height 3D view in gameplay
+        { "rumble", enhancements.rumble },                     // controller rumble (saves still work)
+    };
+    std::ofstream out(config_path);
+    out << j.dump(4) << "\n";
+}
+
+} // namespace
+
+void superman64::graphics::load(const std::filesystem::path& path) {
+    config_path = path;
+    GraphicsConfig c = defaults();
+    std::ifstream in(path);
+    if (in) {
+        try {
+            json j = json::parse(in);
+            read(j, "resolution", c.res_option);
+            read(j, "supersampling", c.ds_option);
+            read(j, "window_mode", c.wm_option);
+            read(j, "aspect_ratio", c.ar_option);
+            read(j, "hud_ratio", c.hr_option);
+            read(j, "antialiasing", c.msaa_option);
+            read(j, "refresh_rate", c.rr_option);
+            read(j, "refresh_rate_manual", c.rr_manual_value);
+            read(j, "high_precision_framebuffer", c.hpfb_option);
+            read(j, "graphics_api", c.api_option);
+            read(j, "window_width", window_settings.width);
+            read(j, "window_height", window_settings.height);
+            read(j, "developer_mode", c.developer_mode);
+            read(j, "remove_letterbox", enhancements.remove_letterbox);
+            read(j, "rumble", enhancements.rumble);
+        } catch (const json::exception& e) {
+            std::fprintf(stderr, "graphics.json: %s; using defaults\n", e.what());
+        }
+    }
+    c.ds_option = std::clamp(c.ds_option, 1, 4);
+    c.rr_manual_value = std::clamp(c.rr_manual_value, 20, 1000);
+    set_graphics_config(c);
+    save(c);
+}
+
+const superman64::graphics::WindowSettings& superman64::graphics::window() {
+    return window_settings;
+}
+
+void superman64::graphics::set_fullscreen(bool fullscreen) {
+    GraphicsConfig c = get_graphics_config();
+    c.wm_option = fullscreen ? WindowMode::Fullscreen : WindowMode::Windowed;
+    set_graphics_config(c);
+    save(c);
+}
+
+void superman64::graphics::set_window_size(int width, int height) {
+    window_settings.width = width;
+    window_settings.height = height;
+    save(get_graphics_config());
+}
+
+const superman64::graphics::Enhancements& superman64::graphics::enhancements_config() {
+    return enhancements;
+}
+
+extern "C" int superman64_remove_letterbox(void) {
+    return enhancements.remove_letterbox ? 1 : 0;
+}
+
+extern "C" int superman64_rumble_and_saves(void) {
+    return enhancements.rumble ? 1 : 0;
+}

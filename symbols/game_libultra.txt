@@ -1,0 +1,30 @@
+# libultra functions to recompile from the game's own code instead of letting N64Recomp swap in the
+# runtime's version. gen_symbols.py names each one game_<name>, which is off N64Recomp's lists.
+#
+# Controller Pak filesystem: the game's own PFS code runs on top of a host-emulated pak
+# (__osContRamRead/__osContRamWrite/__osPfsGetStatus/osPfsIsPlug in src/host_funcs.cpp), so saves
+# are real 32 KiB .mpk images, interchangeable with emulators.
+osPfsInitPak
+osPfsAllocateFile
+osPfsChecker
+osPfsDeleteFile
+osPfsFileState
+osPfsFindFile
+osPfsFreeBlocks
+osPfsGetLabel
+osPfsNumFiles
+osPfsReadWriteFile
+__osGetId
+__osGetId_dup
+__osCheckId
+__osCheckPackId
+__osRepairPackId
+__osPfsRWInode
+__osPfsSelectBank
+__osPfsDeclearPage
+__osPfsReleasePages
+__osBlockSum
+__osIdCheckSum
+__osSumcalc
+corrupted
+corrupted_init

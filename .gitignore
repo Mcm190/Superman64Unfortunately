@@ -13,6 +13,6 @@ assets/
 *.ld
 .venv/
 __pycache__/
-include/
+/include/macro.inc
 # Local reference clones (templates; vpw64recomp has no licence, so do not vendor it)
 reference/

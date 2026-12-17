@@ -1,0 +1,24 @@
+# VRAM  NAME   — corrections to tools/sigmatch.py output (identical masked bodies share one
+# signature name). "-" means: do not rename. Evidence in comments.
+800C3810 __ll_rem                    # ll.o order: __ull_rshift __ull_rem __ull_div __ll_lshift __ll_rem ...
+800C4A20 osMotorStart                # uses buffers 0x5A20/0x5B40; osMotorInit fills 0x5B40 with 1
+800C4880 osMotorStop                 # uses 0x5920/0x5B20; osMotorInit fills 0x5B20 with 0
+800C6C90 osViGetNextFramebuffer      # reads 0x800DB494 (__osViNext); Curr is 0x800DB490
+800D3FD0 osViGetCurrentFramebuffer   # reads 0x800DB490 (__osViCurr)
+800CBD90 __osPiCreateAccessQueue     # pimgr neighbourhood (after osCartRomInit); Si versions at 800BFEA0
+800CBDE0 __osPiGetAccess
+800CBE24 __osPiRelAccess
+800C5D70 __osPfsGetInitData          # follows __osPfsRequestData (pfsisplug.o)
+800CDB10 __osGetId                   # byte-identical copy; the one game code calls (0x800034C4). Host-implemented
+800C7464 __osGetId_dup               # other copy, only called by pfs internals
+800C8FE0 alMainBusParam              # next to alMainBusNew/alMainBusPull
+800CEBB4 guRotate                    # follows guRotateF; real guAlign at 800D3EA0 follows guAlignF
+800CD64C osSyncPrintf_800CD64C       # adjacent duplicate (rmonPrintf-style wrapper)
+80002DD8 music_stop_and_wait         # alSeqpStop(D_800D63A8) then spins until n_alSeqpGetState == AL_STOPPED
+8005A550 -                           # tail of game's clamped sqrt func_8005A528, not a separate sqrtf
+800CFEE8 -                           # inside osPiGetCmdQueue (0x800CFED0 +0x28); false positive
+800D39C8 viMgrMain                   # no callers; referenced by osCreateViManager; calls __osViSwapContext/__osTimerInterrupt
+800BF984 __osLeoAbnormalResume       # leointerrupt.o order: __osLeoInterrupt, __osLeoAbnormalResume, __osLeoResume
+800BFA6C __osLeoResume
+8007AA88 view_setup                  # emits viewport+scissor DL per view mode D_8017A698 (0 letterbox, 1 full, 2-10 zoom transition) and sets projection aspect D_800D877C
+80002E80 pak_probe                   # osContInit, osPfsIsPlug, osMotorInit per port (sets rumble flags D_800E9098), then opens the first plugged non-rumble port as a Controller Pak

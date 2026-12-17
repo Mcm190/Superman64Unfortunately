@@ -1,0 +1,8 @@
+# libultra functions N64Recomp ignores that the game calls and that src/host_funcs.cpp implements.
+# tools/ignore_closure.py treats these as provided.
+__osContRamRead
+__osContRamWrite
+__osPfsGetStatus
+osPfsIsPlug
+__osSiGetAccess
+__osSiRelAccess

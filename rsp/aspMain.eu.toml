@@ -1,0 +1,15 @@
+# RSPRecomp config: Superman (EU) audio microcode (stock libultra aspMain).
+# Audio task setup at 0x80000B08: ucode_boot 0x800D4050 (+0xD0), ucode 0x800D5550, ucode_data
+# 0x800E0A00 (+0x800). Text at rom 0xD6150, followed by zero padding up to .data at 0x800D6370.
+# Branch targets: the command dispatch table at ucode_data+0x10 (16 halfwords).
+# Paths are relative to this file. Run: lib/N64Recomp/build/RSPRecomp rsp/aspMain.eu.toml
+text_offset = 0xD6150
+text_size = 0xE20
+text_address = 0x04001080
+rom_file_path = "../roms/baserom.eu.z64"
+output_file_path = "../generated/rsp/aspMain.cpp"
+output_function_name = "aspMain"
+extra_indirect_branch_targets = [
+    0x1118, 0x1470, 0x11DC, 0x1B38, 0x1214, 0x187C, 0x1254, 0x12D0,
+    0x12EC, 0x1328, 0x140C, 0x1294, 0x1E24, 0x138C, 0x170C, 0x144C,
+]

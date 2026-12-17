@@ -8,6 +8,7 @@ Inputs:
   symbols/renames.txt             "old_name new_name" per line (libultra ids, hand names)
   symbols/extra_funcs.txt         "section name vram size" per line (entry points splat misses)
   symbols/skip_funcs.txt          one name per line (fragments to drop)
+  symbols/game_libultra.txt       libultra names to recompile from the game (emitted as game_<name>)
 
 Naming a libultra function with its real name matters: N64Recomp auto-ignores the
 names in its built-in list (N64Recomp/src/symbol_lists.cpp) so the runtime's host
@@ -79,6 +80,7 @@ def main():
     for sec, name, vram, size in read_table(ROOT / "symbols/extra_funcs.txt", 4):
         extra.setdefault(sec, []).append((name, int(vram, 16), int(size, 16)))
     skip = {r[0] for r in read_table(ROOT / "symbols/skip_funcs.txt", 1)}
+    game_libultra = {r[0] for r in read_table(ROOT / "symbols/game_libultra.txt", 1)}
 
     sections = []
     for path in sorted(args.asm.glob("*.s")):
@@ -101,6 +103,8 @@ def main():
                     continue
                 unused.discard(fn)
                 fn = renames.get(fn, fn)
+                if fn in game_libultra:
+                    fn = "game_" + fn
                 f.write(f'    {{ name = "{fn}", vram = 0x{fv:08X}, size = 0x{fs:X} }},\n')
                 total += 1
             f.write("]\n")

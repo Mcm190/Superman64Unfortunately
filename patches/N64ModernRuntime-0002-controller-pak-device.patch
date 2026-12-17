@@ -1,0 +1,31 @@
+diff --git a/ultramodern/include/ultramodern/input.hpp b/ultramodern/include/ultramodern/input.hpp
+index 1dab1b8..0e7866f 100644
+--- a/ultramodern/include/ultramodern/input.hpp
++++ b/ultramodern/include/ultramodern/input.hpp
+@@ -15,7 +15,7 @@ namespace ultramodern {
+         enum class Pak {
+             None,
+             RumblePak,
+-            // ControllerPak,
++            ControllerPak,
+             // TransferPak
+         };
+ 
+diff --git a/ultramodern/src/input.cpp b/ultramodern/src/input.cpp
+index 03a7c6b..ff71276 100644
+--- a/ultramodern/src/input.cpp
++++ b/ultramodern/src/input.cpp
+@@ -156,6 +156,13 @@ s32 osMotorInit(RDRAM_ARG PTR(OSMesgQueue) mq, PTR(OSPfs) pfs_, int channel) {
+ 
+     pfs->channel = channel;
+ 
++    // A Controller Pak answers the Rumble Pak probe with PFS_ERR_DEVICE, as on hardware, so games
++    // that probe for rumble first fall through to their Controller Pak path.
++    if (input_callbacks.get_connected_device_info != nullptr &&
++        input_callbacks.get_connected_device_info(channel).connected_pak == ultramodern::input::Pak::ControllerPak) {
++        return 11; // PFS_ERR_DEVICE
++    }
++
+     return 0;
+ }
+ 

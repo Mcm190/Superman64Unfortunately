@@ -4,31 +4,57 @@
 entrypoint = 0x80000400
 rom_file_path = "../roms/baserom.eu.z64"
 symbols_file_path = "../symbols/superman64.eu.syms.toml"
-output_func_path = "../build/RecompiledFuncs"
+output_func_path = "../generated/RecompiledFuncs"
 bss_section_suffix = "_bss"
 
 [patches]
-# TEMPORARY: privileged-instruction (cop0/cache/eret/TLB) libultra functions, stubbed only so the
-# recompiler runs end to end. Replace by naming them correctly in symbols/renames.txt so N64Recomp
-# ignores them and N64ModernRuntime supplies host versions. Stubbing osGetCount etc. WILL break timing.
+# Functions with privileged instructions are named via libultra signatures (symbols/renames.txt),
+# so N64Recomp ignores them and N64ModernRuntime provides host versions.
 stubs = [
-    "func_800BE840",  # exception handler (__osException)
-    "func_800BED84",  # exception handler tail
-    "func_800BEE6C",  # exception handler (mfc0 SR)
-    "func_800BEFC4",  # exception return (eret)
-    "func_800C0C80",  # SR read/write (osSetIntMask?)
-    "func_800C33D0",  # cache op (osInvalICache?)
-    "func_800C3B00",  # mtc0 SR (__osSetSR?)
-    "func_800C3B10",  # mfc0 SR (__osGetSR?)
-    "func_800C5ED0",  # TLB (osMapTLB?)
-    "func_800C7B50",  # mfc0 Count (osGetCount?)
-    "func_800CD7E0",  # cache op (osInvalDCache?)
-    "func_800CD860",  # cache op (osWritebackDCache?)
-    "func_800CEFD0",  # mtc0 Compare (__osSetCompare?)
-    "func_800CF9F0",  # SR disable (__osDisableInt?)
-    "func_800CFA10",  # SR restore (__osRestoreInt?)
-    "func_800D19B0",  # TLB (osUnmapTLBAll?)
-    "func_800D3250",  # cache op (osWritebackDCacheAll?)
 ]
 ignored = [
+    # BEGIN ignore_closure.py
+    "func_800C0234",
+    "_bzero",
+    "func_800C4BC0",
+    "func_800C69A0",
+    "_bcopy",
+    "func_800D1E44",
+    "func_800D34FC",
+    "__osGetActiveQueue",
+    # END ignore_closure.py
 ]
+
+# dma_copy's large-transfer path copies one chunk, sets D_800D6370 = 2, then busy-waits until the
+# retrace thread (func_80000858) sets it back to 1. Under ultramodern's cooperative scheduling the
+# spin never lets that thread run, so yield inside the loop (before the `lh` at 0x80001104).
+[[patches.hook]]
+func = "dma_copy"
+before_vram = 0x80001104
+text = "{ void yield_self_1ms(uint8_t* rdram); yield_self_1ms(rdram); }"
+
+# music_stop_and_wait stops the music sequence player and then spins until its state reads
+# AL_STOPPED. Only the audio thread changes that state, and it never runs during the spin, so yield
+# before each poll (0x80002E14 is the top of the loop).
+[[patches.hook]]
+func = "music_stop_and_wait"
+before_vram = 0x80002E14
+text = "{ void yield_self_1ms(uint8_t* rdram); yield_self_1ms(rdram); }"
+
+# view_setup switches on the view mode in $t6: mode 0 is the letterboxed in-game view (320x208
+# viewport, scissor lines 32-208, aspect 1.818), mode 1 is full screen (320x240, aspect 4:3). With
+# "remove_letterbox" on, mode 0 is drawn as mode 1. The game's mode variable is left untouched.
+[[patches.hook]]
+func = "view_setup"
+before_vram = 0x8007AA94
+text = "{ extern int superman64_remove_letterbox(void); if (ctx->r14 == 0 && superman64_remove_letterbox()) ctx->r14 = 1; }"
+
+# pak_probe saves to the first port with a pak, unless the port's rumble flag (D_800E9098, set when
+# osMotorInit succeeds) says it holds a Rumble Pak. With rumble on, port 1 reports a Rumble Pak so the
+# game drives the motor, and this makes the save path ignore the rumble flag so the same port also
+# opens the emulated Controller Pak. Hardware can't do both; the host-emulated pak can. $t7 holds
+# the flag.
+[[patches.hook]]
+func = "pak_probe"
+before_vram = 0x80003164
+text = "{ extern int superman64_rumble_and_saves(void); if (superman64_rumble_and_saves()) ctx->r15 = 0; }"

@@ -1,0 +1,70 @@
+diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
+index db45ee4..7bda07f 100644
+--- a/ultramodern/include/ultramodern/ultramodern.hpp
++++ b/ultramodern/include/ultramodern/ultramodern.hpp
+@@ -79,6 +79,9 @@ bool is_game_thread();
+ void submit_rsp_task(RDRAM_ARG PTR(OSTask) task);
+ void send_si_message(RDRAM_ARG1);
+ uint32_t get_speed_multiplier();
++// Video interrupt rate in Hz: 60 for NTSC/MPAL, 50 for PAL. Set before the game starts.
++void set_vi_rate(uint32_t hz);
++uint32_t get_vi_rate();
+ 
+ // Time
+ std::chrono::high_resolution_clock::time_point get_start();
+diff --git a/ultramodern/src/audio.cpp b/ultramodern/src/audio.cpp
+index 3198be0..bfac808 100644
+--- a/ultramodern/src/audio.cpp
++++ b/ultramodern/src/audio.cpp
+@@ -56,7 +56,7 @@ uint32_t ultramodern::get_remaining_audio_bytes() {
+     // there are enough samples even if the audio thread experiences a small amount of lag. This prevents
+     // audio popping on games that use the buffered audio byte count to determine how many samples
+     // to generate.
+-    uint32_t samples_per_vi = (sample_rate / 60);
++    uint32_t samples_per_vi = (sample_rate / ultramodern::get_vi_rate());
+     if (buffered_byte_count > static_cast<uint32_t>(buffer_offset_frames * sizeof(int16_t) * samples_per_vi)) {
+         buffered_byte_count -= static_cast<uint32_t>(buffer_offset_frames * sizeof(int16_t) * samples_per_vi);
+     }
+diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
+index 46f63f1..e4cfb93 100644
+--- a/ultramodern/src/events.cpp
++++ b/ultramodern/src/events.cpp
+@@ -185,7 +185,7 @@ void vi_thread_func() {
+ 
+     while (!exited) {
+         // Determine the next VI time (more accurate than adding 16ms each VI interrupt)
+-        auto next = ultramodern::get_start() + (total_vis * 1000000us) / (60 * ultramodern::get_speed_multiplier());
++        auto next = ultramodern::get_start() + (total_vis * 1000000us) / (ultramodern::get_vi_rate() * ultramodern::get_speed_multiplier());
+         //if (next > std::chrono::high_resolution_clock::now()) {
+         //    printf("Sleeping for %" PRIu64 " us to get from %" PRIu64 " us to %" PRIu64 " us \n",
+         //        (next - std::chrono::high_resolution_clock::now()) / 1us,
+@@ -202,7 +202,7 @@ void vi_thread_func() {
+         ultramodern::sleep_until(next);
+         auto time_now = ultramodern::time_since_start();
+         // Calculate how many VIs have passed
+-        uint64_t new_total_vis = (time_now * (60 * ultramodern::get_speed_multiplier()) / 1000ms) + 1;
++        uint64_t new_total_vis = (time_now * (ultramodern::get_vi_rate() * ultramodern::get_speed_multiplier()) / 1000ms) + 1;
+         if (new_total_vis > total_vis + 1) {
+             //printf("Skipped % " PRId64 " frames in VI interupt thread!\n", new_total_vis - total_vis - 1);
+         }
+diff --git a/ultramodern/src/timer.cpp b/ultramodern/src/timer.cpp
+index d36ffcc..4b8f96a 100644
+--- a/ultramodern/src/timer.cpp
++++ b/ultramodern/src/timer.cpp
+@@ -145,6 +145,16 @@ void ultramodern::init_timers(RDRAM_ARG1) {
+     timer_context.thread.detach();
+ }
+ 
++static std::atomic_uint32_t vi_rate = 60;
++
++void ultramodern::set_vi_rate(uint32_t hz) {
++    vi_rate = hz;
++}
++
++uint32_t ultramodern::get_vi_rate() {
++    return vi_rate;
++}
++
+ uint32_t ultramodern::get_speed_multiplier() {
+     return speed_multiplier;
+ }
