@@ -5,6 +5,7 @@
 // blocks to and from a 32 KiB image, and the presence checks report a pak in port 1. The image
 // is a standard .mpk, so saves are interchangeable with emulators.
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +15,7 @@
 #include "librecomp/helpers.hpp"
 #include "ultramodern/ultra64.h"
 
+#include "rl_achievements.h"
 #include "superman_pak.h"
 
 namespace {
@@ -133,8 +135,20 @@ extern "C" void __osContRamRead_recomp(uint8_t* rdram, recomp_context* ctx) {
     }
     std::lock_guard lock{ pak_state.mutex };
     const uint8_t* src = address < pak_blocks ? pak_state.data.data() + address * block_size : pak_state.latch.data();
+    bool any_nonzero = false;
     for (size_t i = 0; i < block_size; i++) {
         MEM_B(i, buffer) = src[i];
+        if (src[i] != 0) any_nonzero = true;
+    }
+    // Pages 0..4 (blocks 0..39) are Controller Pak system/inode/directory pages; pages 5+ are save data.
+    if (address >= 40 && address < pak_blocks && any_nonzero) {
+        static auto last_notified = std::chrono::steady_clock::time_point{};
+        auto now = std::chrono::steady_clock::now();
+        if (last_notified.time_since_epoch().count() == 0 ||
+            std::chrono::duration_cast<std::chrono::milliseconds>(now - last_notified).count() >= 2000) {
+            last_notified = now;
+            rl_ach_save_loaded();
+        }
     }
     _return<s32>(ctx, 0);
 }

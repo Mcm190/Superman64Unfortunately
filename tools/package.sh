@@ -28,6 +28,7 @@ windows)
     app="$stage/Superman64Recompiled"
     mkdir -p "$app"
     cp "$build/Superman64Recompiled.exe" "$build/SDL2.dll" "$build/dxcompiler.dll" "$build/dxil.dll" "$app/"
+    cp "$root/recomplauncher.json" "$app/"
     copy_common "$app"
     cat > "$app/README.txt" <<EOF
 Superman 64 Recompiled $version
@@ -46,6 +47,7 @@ linux)
     appdir="$stage/AppDir"
     mkdir -p "$appdir/usr/bin" "$appdir/usr/lib" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps"
     cp "$build/Superman64Recompiled" "$appdir/usr/bin/"
+    cp "$root/recomplauncher.json" "$appdir/"
     copy_common "$appdir/usr/bin"
     # SDL2 goes with it; the rest (GTK, X11, Vulkan, the C/C++ runtimes) comes from the system.
     sdl="$(ldd "$build/Superman64Recompiled" | awk '/libSDL2-2.0.so.0/ {print $3}')"

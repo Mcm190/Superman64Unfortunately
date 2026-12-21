@@ -1,0 +1,150 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Superman 64 Recompiled",
+  "repo": "Mcm190/Superman64Unfortunately",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Superman (Europe) (En,Fr,De,Es,It,Nl) ROM (.z64, .n64 or .v64)",
+      "help": "Needs the European N64 release (NSPP). Byte-swapped (.v64) and word-swapped (.n64) dumps are accepted.",
+      "formats": [
+        { "type": "file", "extensions": ["z64", "n64", "v64"] }
+      ],
+      "check": {
+        "n64_id": "SP",
+        "ids": ["NSPP"]
+      },
+      "dumps": [
+        {
+          "name": "Superman (Europe) (En,Fr,De,Es,It,Nl)",
+          "size": 8388608,
+          "crc32": "bca4ff8c"
+        }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["Superman64Recompiled.exe", "AppRun"],
+    "args": ["--data", "{data}"]
+  },
+  "prepare": {
+    "program": ["Superman64Recompiled.exe", "AppRun"],
+    "args": ["--prepare", "--data", "{data}", "--rom={input:game}"],
+    "label": "Build the game from your ROM",
+    "done": ["{data}/gamecode/superman64_game.stamp"],
+    "keeps_copy": true
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "json",
+      "file": [{ "path": "{data}/graphics.json" }]
+    }
+  ],
+  "saves": ["{data}/saves"],
+  "folders": {
+    "game": [{ "path": "{data}/gamecode" }]
+  },
+  "settings": [
+    {
+      "id": "window_mode",
+      "label": "Window mode",
+      "choices": [
+        { "label": "Windowed", "set": { "window_mode": "Windowed" } },
+        { "label": "Fullscreen", "set": { "window_mode": "Fullscreen" } }
+      ],
+      "defaults": { "window_mode": "Windowed" }
+    },
+    {
+      "id": "render_height",
+      "label": "Resolution",
+      "help": "Automatic follows your window resolution.",
+      "choices": [
+        { "label": "Automatic", "set": { "resolution": "Auto", "render_height": 0 } },
+        { "label": "720p", "set": { "resolution": "Auto", "render_height": 720 } },
+        { "label": "1080p", "set": { "resolution": "Auto", "render_height": 1080 } },
+        { "label": "1440p", "set": { "resolution": "Auto", "render_height": 1440 } },
+        { "label": "4K", "set": { "resolution": "Auto", "render_height": 2160 } }
+      ],
+      "defaults": { "resolution": "Auto", "render_height": 0 }
+    },
+    {
+      "id": "aspect_ratio",
+      "label": "Aspect ratio",
+      "choices": [
+        { "label": "Widescreen (match window)", "set": { "aspect_ratio": "Expand" } },
+        { "label": "Original (4:3)", "set": { "aspect_ratio": "Original" } }
+      ],
+      "defaults": { "aspect_ratio": "Expand" }
+    },
+    {
+      "id": "hud_ratio",
+      "label": "HUD ratio",
+      "choices": [
+        { "label": "Clamp to 16:9", "set": { "hud_ratio": "Clamp16x9" } },
+        { "label": "Original (4:3)", "set": { "hud_ratio": "Original" } },
+        { "label": "Full width", "set": { "hud_ratio": "Full" } }
+      ],
+      "defaults": { "hud_ratio": "Clamp16x9" }
+    },
+    {
+      "id": "antialiasing",
+      "label": "Anti-aliasing",
+      "choices": [
+        { "label": "Off", "set": { "antialiasing": "None" } },
+        { "label": "2x MSAA", "set": { "antialiasing": "MSAA2X" } },
+        { "label": "4x MSAA", "set": { "antialiasing": "MSAA4X" } },
+        { "label": "8x MSAA", "set": { "antialiasing": "MSAA8X" } }
+      ],
+      "defaults": { "antialiasing": "MSAA4X" }
+    },
+    {
+      "id": "frame_rate",
+      "label": "Frame rate",
+      "choices": [
+        { "label": "Original (25 fps)", "set": { "refresh_rate": "Original" } },
+        { "label": "60 fps", "set": { "refresh_rate": "Manual", "refresh_rate_manual": 60 } },
+        { "label": "120 fps", "set": { "refresh_rate": "Manual", "refresh_rate_manual": 120 } },
+        { "label": "Match display", "set": { "refresh_rate": "Display" } }
+      ],
+      "defaults": { "refresh_rate": "Original" }
+    },
+    {
+      "id": "fog",
+      "label": "Kryptonite fog",
+      "choices": [
+        { "label": "On", "set": { "fog": true } },
+        { "label": "Off", "set": { "fog": false } }
+      ],
+      "defaults": { "fog": true }
+    },
+    {
+      "id": "full_draw_distance",
+      "label": "Draw distance",
+      "choices": [
+        { "label": "Original", "set": { "full_draw_distance": false } },
+        { "label": "Full map", "set": { "full_draw_distance": true } }
+      ],
+      "defaults": { "full_draw_distance": false }
+    },
+    {
+      "id": "remove_letterbox",
+      "label": "Remove letterbox bars",
+      "choices": [
+        { "label": "On", "set": { "remove_letterbox": true } },
+        { "label": "Off", "set": { "remove_letterbox": false } }
+      ],
+      "defaults": { "remove_letterbox": true }
+    },
+    {
+      "id": "rumble",
+      "label": "Controller rumble",
+      "choices": [
+        { "label": "On", "set": { "rumble": true } },
+        { "label": "Off", "set": { "rumble": false } }
+      ],
+      "defaults": { "rumble": true }
+    }
+  ]
+}

@@ -54,7 +54,7 @@ namespace fs = std::filesystem;
 namespace {
 
 const std::u8string kGameId = u8"superman64.n64.eu";
-constexpr const char* kProgramVersion = "1.0.0";
+constexpr const char* kProgramVersion = "1.1.0";
 #ifdef _WIN32
 constexpr const char* kLibName = "superman64_game.dll";
 constexpr const char* kExe = ".exe";
@@ -635,4 +635,87 @@ bool superman64::launcher::prepare(const fs::path& app_folder, const fs::path& r
     error_box(have_window ? win.window : nullptr, "The game code was built but couldn't be loaded. The details are in " + path_str(log) + ".");
     win.close();
     return false;
+}
+
+bool superman64::launcher::prepare_headless(const fs::path& app_folder, const fs::path& rom_arg) {
+    auto emit_progress = [](float pct, const char* text) {
+        std::printf("progress %.3f %s\n", std::clamp(pct, 0.0f, 1.0f), text);
+        std::fflush(stdout);
+    };
+
+    std::error_code ec;
+    fs::create_directories(app_folder, ec);
+
+    std::u8string id = kGameId;
+    fs::path work = app_folder / "gamecode";
+    fs::path rom = app_folder / (kGameId + u8".z64");
+    fs::path log = app_folder / "setup.log";
+    fs::path builder = find_builder();
+
+    if (!rom_arg.empty()) {
+        emit_progress(0.02f, "Checking the ROM");
+        recomp::RomValidationError err = recomp::select_rom(rom_arg, id);
+        if (err != recomp::RomValidationError::Good) {
+            const char* msg = rom_error_string(err);
+            std::printf("wrong-input game %s\n", msg);
+            std::fflush(stdout);
+            std::fprintf(stderr, "%s\n", msg);
+            return false;
+        }
+    }
+    recomp::check_all_stored_roms();
+    if (!recomp::is_rom_valid(id)) {
+        const char* msg = "Missing or invalid Superman (Europe) (En,Fr,De,Es,It,Nl) ROM.";
+        std::printf("wrong-input game %s\n", msg);
+        std::fflush(stdout);
+        std::fprintf(stderr, "%s\n", msg);
+        return false;
+    }
+
+    if (!fs::exists(builder / "config" / "superman64.eu.toml")) {
+        std::fprintf(stderr, "The game code builder is missing (%s).\n", path_str(builder).c_str());
+        return false;
+    }
+
+    std::string stamp = "superman64-gamelib " + std::to_string(hash_builder(builder)) + " rom " + std::to_string(0x3E8B510170497993ULL) + "\n";
+    if (fs::exists(work / kLibName) && read_text(work / "superman64_game.stamp") == stamp) {
+        std::string error;
+        if (gamelib::load(work / kLibName, error)) {
+            gamelib::unload();
+            emit_progress(1.0f, "Ready");
+            return true;
+        }
+    }
+
+    fs::create_directories(work, ec);
+    fs::remove(log, ec);
+    emit_progress(0.05f, "Translating the game code");
+    Build b;
+    std::thread t(build_game, std::ref(b), builder, work, rom, log, stamp);
+    Stage last_stage = Stage::Translating;
+    float last_pct = 0.05f;
+    while (b.stage != Stage::Done && b.stage != Stage::Failed) {
+        Stage s = b.stage.load();
+        float pct = s == Stage::Translating ? (0.05f + 0.05f * b.progress.load()) : (0.10f + 0.88f * b.progress.load());
+        if (s != last_stage || pct - last_pct >= 0.01f) {
+            last_stage = s;
+            last_pct = pct;
+            emit_progress(pct, s == Stage::Translating ? "Translating the game code" : "Compiling the game code");
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    }
+    t.join();
+    if (b.stage == Stage::Failed) {
+        std::fprintf(stderr, "%s (log: %s)\n", b.error.c_str(), path_str(log).c_str());
+        return false;
+    }
+
+    std::string error;
+    if (!gamelib::load(work / kLibName, error)) {
+        std::fprintf(stderr, "The game code was built but couldn't be loaded: %s\n", error.c_str());
+        return false;
+    }
+    gamelib::unload();
+    emit_progress(1.0f, "Done");
+    return true;
 }

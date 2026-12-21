@@ -109,6 +109,7 @@ On Linux, use the AppImage rather than running the Windows version under Wine or
 - Controller support with rumble, plus keyboard and mouse.
 - Controller Pak saves.
 - A native **PC OPTIONS** menu in both the main menu and the pause menu, sharing the same settings. Changes apply instantly with no restart.
+- RecompLauncher Easy Setup (`recomplauncher.json`, headless `--prepare`, `RECOMPLAUNCHER_DATA`) and Recomp Achievements support.
 - F11 or Alt+Enter toggles fullscreen.
 
 ### Default controls

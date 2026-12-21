@@ -24,6 +24,8 @@ add_compile_definitions(HLSL_CPU)
 
 add_subdirectory(${CMAKE_SOURCE_DIR}/lib/rt64 ${CMAKE_BINARY_DIR}/rt64)
 add_subdirectory(${CMAKE_SOURCE_DIR}/lib/N64ModernRuntime)
+set(RL_ACH_RETROACHIEVEMENTS OFF CACHE BOOL "" FORCE)
+add_subdirectory(${CMAKE_SOURCE_DIR}/lib/recomp_achievements)
 target_include_directories(rt64 PRIVATE ${CMAKE_BINARY_DIR}/rt64/src)
 
 # fmt 10.2.2 (bundled via the pinned N64Recomp) forces consteval format strings in C++20, which
@@ -66,6 +68,7 @@ target_link_libraries(Superman64Recompiled PRIVATE
     nfd
     ultramodern
     rt64
+    rl_achievements
     SDL2::SDL2
     Threads::Threads
     ${CMAKE_DL_LIBS}

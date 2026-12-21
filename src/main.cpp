@@ -47,8 +47,9 @@
 #include "superman_graphics.h"
 #include "superman_icon.h"
 #include "gamelib_host.h"
+#include "rl_achievements.h"
 
-static const std::string version_string = "1.0.0";
+static const std::string version_string = "1.1.0";
 static const std::u8string game_id = u8"superman64.n64.eu";
 static std::atomic<uint64_t> audio_task_count{0};
 extern std::atomic<uint64_t> superman64_dl_count; // src/rt64_render_context.cpp
@@ -548,13 +549,36 @@ gpr get_entrypoint_address();
 // The EU build's main thread (func_80004918) switches on osTvType and only proceeds for PAL (0);
 // NTSC (1) and MPAL (2) fall into an infinite loop. librecomp's init writes NTSC, so override it.
 // Note: the game then sets up its scheduler for 50 Hz, while ultramodern's VI clock runs at 60 Hz.
-static uint8_t* game_rdram = nullptr; // for the debug RDRAM dump below
+static uint8_t* game_rdram = nullptr; // for achievements and the debug RDRAM dump
+static constexpr uint32_t kRdramSize = 8 * 1024 * 1024;
+static std::atomic<bool> cheats_reported{false};
+
+static uint32_t read_rdram_for_achievements(uint32_t address, uint8_t* buffer, uint32_t num_bytes, void*) {
+    address &= 0x1FFFFFFFu;
+    if (!game_rdram || address >= kRdramSize) return 0;
+    if (address + num_bytes > kRdramSize) num_bytes = kRdramSize - address;
+    for (uint32_t i = 0; i < num_bytes; i++) buffer[i] = game_rdram[(address + i) ^ 3];
+    return num_bytes;
+}
 
 static void on_game_init(uint8_t* rdram, recomp_context* ctx) {
     (void)ctx;
     game_rdram = rdram;
     constexpr gpr osTvType = (gpr)(int32_t)0x80000300;
     MEM_W(0, osTvType) = 0; // OS_TV_PAL
+    rl_ach_set_info("superman64unfortunately", version_string.c_str());
+    rl_ach_init("n64", read_rdram_for_achievements, nullptr);
+}
+
+static void on_vi_frame() {
+    if (game_rdram && !cheats_reported.load(std::memory_order_relaxed)) {
+        uint8_t* rdram = game_rdram;
+        if (MEM_W(0, (gpr)(int32_t)0x80179C58) != 0) {
+            cheats_reported.store(true, std::memory_order_relaxed);
+            rl_ach_casual("cheats");
+        }
+    }
+    rl_ach_frame();
 }
 
 uint8_t* game_rdram_ptr() { return game_rdram; }
@@ -563,7 +587,23 @@ static std::string get_game_thread_name(const OSThread* t) {
     return "[Game] " + std::to_string(t->id);
 }
 
-static std::filesystem::path get_app_folder_path() {
+static std::filesystem::path path_from_utf8(const char* s) {
+    std::string u8(s);
+    return std::filesystem::path(std::u8string(u8.begin(), u8.end()));
+}
+
+static std::filesystem::path get_app_folder_path(const std::filesystem::path& cli_data) {
+    if (!cli_data.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(cli_data, ec);
+        return cli_data;
+    }
+    if (const char* env = std::getenv("RECOMPLAUNCHER_DATA"); env && *env) {
+        std::filesystem::path p = path_from_utf8(env);
+        std::error_code ec;
+        std::filesystem::create_directories(p, ec);
+        return p;
+    }
     char* pref = SDL_GetPrefPath("", "Superman64Recompiled");
     std::filesystem::path path = pref ? std::filesystem::path(pref) : std::filesystem::current_path();
     SDL_free(pref);
@@ -578,20 +618,27 @@ int main(int argc, char** argv) {
         return EXIT_FAILURE;
     }
 
-#ifdef _WIN32
-    timeBeginPeriod(1);
-    SDL_setenv("SDL_AUDIODRIVER", "wasapi", true);
-#endif
+    bool headless_prepare = false;
+    std::filesystem::path cli_data;
+    std::filesystem::path rom_arg;
+    for (int i = 1; i < argc; i++) {
+        std::string arg = argv[i];
+        if (arg == "--prepare" || arg == "--recomplauncher") {
+            headless_prepare = true;
+        } else if (arg == "--data" && i + 1 < argc) {
+            cli_data = path_from_utf8(argv[++i]);
+        } else if (arg.rfind("--data=", 0) == 0) {
+            cli_data = path_from_utf8(arg.c_str() + 7);
+        } else if (arg == "--rom" && i + 1 < argc) {
+            rom_arg = path_from_utf8(argv[++i]);
+        } else if (arg.rfind("--rom=", 0) == 0) {
+            rom_arg = path_from_utf8(arg.c_str() + 6);
+        } else if (!arg.empty() && arg[0] != '-' && rom_arg.empty()) {
+            rom_arg = path_from_utf8(argv[i]);
+        }
+    }
 
-    SDL_InitSubSystem(SDL_INIT_AUDIO);
-    reset_audio(48000);
-
-    std::filesystem::path app_folder = get_app_folder_path();
-    std::printf("App data folder: %s\n", app_folder.string().c_str());
-    recomp::register_config_path(app_folder);
-    superman64::pak::init(app_folder / "saves" / "superman64.eu.mpk");
-    input::load_input_script();
-    superman64::graphics::load(app_folder / "graphics.json");
+    std::filesystem::path app_folder = get_app_folder_path(cli_data);
 
     recomp::GameEntry entry{};
     entry.rom_hash = 0x3E8B510170497993ULL; // XXH3-64 of Superman (Europe) (En,Fr,De,Es,It,Nl).z64
@@ -603,10 +650,28 @@ int main(int argc, char** argv) {
     entry.entrypoint_address = get_entrypoint_address();
     entry.entrypoint = recomp_entrypoint;
     entry.on_init_callback = on_game_init;
+    recomp::register_config_path(app_folder);
     recomp::register_game(entry);
 
+    if (headless_prepare) {
+        return superman64::launcher::prepare_headless(app_folder, rom_arg) ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+
+#ifdef _WIN32
+    timeBeginPeriod(1);
+    SDL_setenv("SDL_AUDIODRIVER", "wasapi", true);
+#endif
+
+    SDL_InitSubSystem(SDL_INIT_AUDIO);
+    reset_audio(48000);
+
+    std::printf("App data folder: %s\n", app_folder.string().c_str());
+    superman64::pak::init(app_folder / "saves" / "superman64.eu.mpk");
+    input::load_input_script();
+    superman64::graphics::load(app_folder / "graphics.json");
+
     std::u8string id = game_id;
-    if (!superman64::launcher::prepare(app_folder, argc > 1 ? std::filesystem::path(argv[1]) : std::filesystem::path{})) {
+    if (!superman64::launcher::prepare(app_folder, rom_arg)) {
         return EXIT_FAILURE;
     }
     superman64::register_overlays();
@@ -625,7 +690,9 @@ int main(int argc, char** argv) {
         .set_rumble = input::set_rumble,
         .get_connected_device_info = input::get_connected_device_info,
     };
-    ultramodern::events::callbacks_t events_callbacks{};
+    ultramodern::events::callbacks_t events_callbacks{
+        .vi_callback = on_vi_frame,
+    };
     ultramodern::error_handling::callbacks_t error_handling_callbacks{ .message_box = message_box };
     ultramodern::threads::callbacks_t threads_callbacks{ .get_game_thread_name = get_game_thread_name };
 
@@ -635,6 +702,8 @@ int main(int argc, char** argv) {
 
     recomp::start(project_version, {}, rsp_callbacks, renderer_callbacks, audio_callbacks, input_callbacks,
                   gfx_callbacks, events_callbacks, error_handling_callbacks, threads_callbacks);
+
+    rl_ach_shutdown();
 
 #ifdef _WIN32
     timeEndPeriod(1);

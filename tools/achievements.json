@@ -1,0 +1,187 @@
+{
+  "format": 1,
+  "game": "superman64unfortunately",
+  "source": "memory",
+  "console": "n64",
+  "copies": [
+    "sha1:326378f4c05ca48b69d29ca1c72ab8e19b6ee10d"
+  ],
+  "versions": ">=1.1.0",
+  "rich_presence": "Lookup:Difficulty\n0=Easy\n1=Normal\n2=Superman\n3=Practice\n\nLookup:Stage\n0=First Ride\n1=The Dam\n2=Second Ride\n3=LexCorp\n4=Third Ride\n5=Warehouse\n6=Fourth Ride\n7=Park Place\n8=Fifth Ride\n9=S.T.A.R. Labs\n10=Sixth Ride\n11=Metro\n12=Seventh Ride\n13=Starship\n1024=Victory\n*=Virtual Metropolis\n\nDisplay:\n?0xI0017a610>=2_0xG000d65a0=5?Competing in Multiplayer\n?0xG000da05c=3_0xG000d65a0=5?Practising Flight Controls\n?0xG000d65a0=5?@Stage(0xG000da080) (@Difficulty(0xG000da05c) Mode)\nIn Virtual Metropolis Menus\n",
+  "achievements": [
+    {
+      "id": 1,
+      "title": "Ring of Fire",
+      "description": "Clear Stage 1 (First Ride) in Adventure mode without cheats.",
+      "points": 5,
+      "type": "progression",
+      "icon": "rocket:blue",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c<=2_d0xG000da080=0_0xG000da080=1"
+    },
+    {
+      "id": 2,
+      "title": "Holding Back the Flood",
+      "description": "Clear Stage 2 (The Dam) in Adventure mode without cheats.",
+      "points": 5,
+      "type": "progression",
+      "icon": "shield:blue",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c<=2_d0xG000da080=1_0xG000da080=2"
+    },
+    {
+      "id": 3,
+      "title": "Back Through the Hoops",
+      "description": "Clear Stage 3 (Second Ride) in Adventure mode without cheats.",
+      "points": 10,
+      "type": "progression",
+      "icon": "rocket:cyan",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c<=2_d0xG000da080=2S0xG000da080=3S0xG000da080=1024"
+    },
+    {
+      "id": 4,
+      "title": "Hostile Takeover",
+      "description": "Clear Stage 4 (LexCorp) in Adventure mode without cheats.",
+      "points": 10,
+      "type": "progression",
+      "icon": "castle:purple",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c<=2_d0xG000da080=3_0xG000da080=4"
+    },
+    {
+      "id": 5,
+      "title": "Third Time's the Fog",
+      "description": "Clear Stage 5 (Third Ride) in Adventure mode without cheats.",
+      "points": 10,
+      "type": "progression",
+      "icon": "rocket:cyan",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c<=2_d0xG000da080=4_0xG000da080=5"
+    },
+    {
+      "id": 6,
+      "title": "Warehouse Cleanup",
+      "description": "Clear Stage 6 (Warehouse) in Adventure mode without cheats.",
+      "points": 10,
+      "type": "progression",
+      "icon": "swords:orange",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c<=2_d0xG000da080=5_0xG000da080=6"
+    },
+    {
+      "id": 7,
+      "title": "Midtown Loop",
+      "description": "Clear Stage 7 (Fourth Ride) in Adventure mode without cheats.",
+      "points": 10,
+      "type": "progression",
+      "icon": "rocket:blue",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c<=2_d0xG000da080=6_0xG000da080=7"
+    },
+    {
+      "id": 8,
+      "title": "Park Place Protector",
+      "description": "Clear Stage 8 (Park Place) in Adventure mode without cheats.",
+      "points": 10,
+      "type": "progression",
+      "icon": "shield:green",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c<=2_d0xG000da080=7_0xG000da080=8"
+    },
+    {
+      "id": 9,
+      "title": "Metropolis Marathon",
+      "description": "Clear Stage 9 (Fifth Ride) in Adventure mode without cheats.",
+      "points": 10,
+      "type": "progression",
+      "icon": "fast:cyan",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c<=2_d0xG000da080=8_0xG000da080=9"
+    },
+    {
+      "id": 10,
+      "title": "Lab Results",
+      "description": "Clear Stage 10 (S.T.A.R. Labs) in Adventure mode without cheats.",
+      "points": 10,
+      "type": "progression",
+      "icon": "bolt:purple",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c<=2_d0xG000da080=9_0xG000da080=10"
+    },
+    {
+      "id": 11,
+      "title": "Sixth Sense of Direction",
+      "description": "Clear Stage 11 (Sixth Ride) in Adventure mode without cheats.",
+      "points": 10,
+      "type": "progression",
+      "icon": "compass:blue",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c<=2_d0xG000da080=10_0xG000da080=11"
+    },
+    {
+      "id": 12,
+      "title": "Express Train to Victory",
+      "description": "Clear Stage 12 (Metro) on Normal or Superman Mode without cheats.",
+      "points": 25,
+      "type": "win",
+      "icon": "trophy:blue",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c>=1_0xG000da05c<=2_d0xG000da080=11S0xG000da080=12S0xG000da080=1024"
+    },
+    {
+      "id": 13,
+      "title": "One Last Ring Tour",
+      "description": "Clear Stage 13 (Seventh Ride) on Superman Mode without cheats.",
+      "points": 25,
+      "icon": "flame:red",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c=2_d0xG000da080=12_0xG000da080=13"
+    },
+    {
+      "id": 14,
+      "title": "Brainiac's Downfall",
+      "description": "Clear Stage 14 (Starship) on Superman Mode and escape Virtual Metropolis without cheats.",
+      "points": 50,
+      "type": "win",
+      "icon": "crown:gold",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c=2_d0xG000da080=13S0xG000da080=14S0xG000da080=1024"
+    },
+    {
+      "id": 15,
+      "title": "Forged in Kryptonite Fog",
+      "description": "Clear Stage 1 (First Ride) on Superman Mode without cheats.",
+      "points": 10,
+      "icon": "medal:red",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c=2_d0xG000da080=0_0xG000da080=1"
+    },
+    {
+      "id": 16,
+      "title": "Steel Under Pressure",
+      "description": "Clear Stage 4 (LexCorp) on Superman Mode without cheats.",
+      "points": 25,
+      "icon": "shield:red",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c=2_d0xG000da080=3_0xG000da080=4"
+    },
+    {
+      "id": 17,
+      "title": "No Fear of Heights",
+      "description": "Clear Stage 8 (Park Place) on Superman Mode without cheats.",
+      "points": 25,
+      "icon": "mountain:gold",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c=2_d0xG000da080=7_0xG000da080=8"
+    },
+    {
+      "id": 18,
+      "title": "Flight School",
+      "description": "Take off in Practice Mode to test your flight controls.",
+      "points": 5,
+      "icon": "target:green",
+      "trigger": "0xI0017a610=1_0xG000da05c=3_0xG000d65a0=5"
+    },
+    {
+      "id": 19,
+      "title": "Easy Does It",
+      "description": "Reach the end of Easy Mode by clearing Stage 3 without cheats.",
+      "points": 5,
+      "icon": "flag:green",
+      "trigger": "0xG00179c58=0_0xI0017a610=1_0xG000da05c=0_d0xG000da080=2S0xG000da080=3S0xG000da080=1024"
+    },
+    {
+      "id": 20,
+      "title": "Super Rivals",
+      "description": "Start a multiplayer Race or Battle match with two or more players.",
+      "points": 5,
+      "bonus": true,
+      "icon": "together:orange",
+      "trigger": "0xI0017a610>=2_0xG000d65a0=5"
+    }
+  ]
+}

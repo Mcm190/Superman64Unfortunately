@@ -6,6 +6,10 @@ Superman 64, recompiled to run natively on Windows and Linux. It's still Superma
 
 The first time it starts, it asks for your **Superman (Europe) (En,Fr,De,Es,It,Nl)** ROM (`.z64`, `.n64` or `.v64`): click **Browse...** or drop the file on the window. It then builds the game code for your PC, which takes a minute or so, once. No game code or data is included in these downloads.
 
+**New in 1.1.0**
+- **RecompLauncher Easy Setup**: both the Windows zip and Linux AppImage now ship `recomplauncher.json` and headless setup (`--prepare` / `RECOMPLAUNCHER_DATA`), so RecompLauncher can verify your ROM, build the game code, manage graphics settings, and keep saves and updates in one place.
+- **Recomp Achievements**: integrated the Recomp Achievements SDK (`rl_achievements` with N64 RDRAM rule evaluation, Controller Pak save-load notifications, cheat detection, and rich presence) for RecompLauncher.
+
 **What's in it**
 - Any resolution up to 4K, MSAA, 16:9 by default, and ultrawide with no letterbox bars.
 - 25 (original), 60 or 120 fps.
