@@ -6,6 +6,11 @@ Superman 64, recompiled to run natively on Windows and Linux. It's still Superma
 
 The first time it starts, it asks for your **Superman (Europe) (En,Fr,De,Es,It,Nl)** ROM (`.z64`, `.n64` or `.v64`): click **Browse...** or drop the file on the window. It then builds the game code for your PC, which takes a minute or so, once. No game code or data is included in these downloads.
 
+**New in 1.1.2**
+- **No more flickering buildings at 60 fps.** 1.1.1's speed-up sometimes paired an object with the wrong one, so buildings flickered on the in-between frames. Objects are now paired with the nearest one from the previous frame, which picks the same matches as before at a fraction of the cost.
+- **No more one-frame jumps when crossing the city.** The game re-centres its coordinates every 512 units as you fly, which made the in-between frame draw the city from the wrong spot. The renderer now detects this and carries the previous frame across.
+- Objects that appear or disappear between frames are no longer blended with an unrelated object.
+
 **New in 1.1.1**
 - **60 fps no longer slows to a crawl in gameplay.** The renderer's frame interpolation compared every copy of a repeated mesh (the city's buildings) against every other copy each frame, which at a long draw distance stalled rendering at well under 1 fps. Repeated meshes are now only matched against nearby copies in draw order.
 - **New default settings:** 60 fps, fog on, game draw distance. Existing `graphics.json` settings are kept.

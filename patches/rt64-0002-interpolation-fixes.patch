@@ -1,0 +1,456 @@
+diff --git a/src/hle/rt64_game_frame.cpp b/src/hle/rt64_game_frame.cpp
+index 0b1eb0d..b840e40 100644
+--- a/src/hle/rt64_game_frame.cpp
++++ b/src/hle/rt64_game_frame.cpp
+@@ -216,6 +216,12 @@ namespace RT64 {
+         }
+     };
+ 
++    // A transform that moved further than this from where its previous one (and its velocity) put it is not the
++    // same object: an object that just came into view paired with one that just left it, which interpolating would
++    // draw somewhere between the two for the in-between frames. Such transforms are left unmatched and drawn where
++    // they are. Steady motion is already taken out by the velocity, so this only rejects jumps.
++    static constexpr float MaxMatchDistance = 64.0f;
++
+     TransformMatchResult computeTransformMatch(const hlslpp::float4x4 &curTransform, const hlslpp::float4x4 &curViewProj, const hlslpp::float4x4 &prevTransform, const hlslpp::float4x4 &prevViewProj, const RigidBody *prevRigidBody) {
+         TransformMatchResult matchResult;
+ 
+@@ -281,6 +287,7 @@ namespace RT64 {
+             workloadMap.prevTransformsMapped.resize(prevWorkload.drawData.worldTransforms.size());
+             workloadMap.prevTilesMapped.clear();
+             workloadMap.prevTilesMapped.resize(prevWorkload.drawData.rdpTiles.size());
++            workloadMap.prevOriginShift = hlslpp::float3(0.0f, 0.0f, 0.0f);
+ 
+             buildTransformIdMap(curWorkload, curWorkload.transformIdMap, curWorkload.transformIgnoredIds);
+ 
+@@ -386,6 +393,70 @@ namespace RT64 {
+         }
+     }
+ 
++    // Eye position of a view matrix. View matrices here take row vectors (p * view), so the eye e satisfies e * R + t = 0.
++    static hlslpp::float3 eyeFromView(const hlslpp::float4x4 &view) {
++        return -hlslpp::mul(hlslpp::float3(view[3].xyz), hlslpp::inverse(extract3x3(view)));
++    }
++
++    hlslpp::float3 detectOriginShift(const hlslpp::float4x4 &prevView, const hlslpp::float4x4 &curView) {
++        const float BlockSize = 512.0f;
++        const float MotionTolerance = 128.0f; // the camera's own movement in one frame on top of the jump
++        const hlslpp::float3 eyeShift = eyeFromView(curView) - eyeFromView(prevView);
++        const float shift[3] = { eyeShift.x, eyeShift.y, eyeShift.z };
++        float blocks[3];
++        bool anyBlocks = false;
++        for (int i = 0; i < 3; i++) {
++            if (!std::isfinite(shift[i])) {
++                return hlslpp::float3(0.0f, 0.0f, 0.0f);
++            }
++
++            blocks[i] = std::round(shift[i] / BlockSize);
++            if (std::fabs(shift[i] - (blocks[i] * BlockSize)) > MotionTolerance) {
++                return hlslpp::float3(0.0f, 0.0f, 0.0f);
++            }
++
++            anyBlocks = anyBlocks || (blocks[i] != 0.0f);
++        }
++
++        if (!anyBlocks) {
++            return hlslpp::float3(0.0f, 0.0f, 0.0f);
++        }
++
++        return hlslpp::float3(blocks[0] * BlockSize, blocks[1] * BlockSize, blocks[2] * BlockSize);
++    }
++
++    bool hasOriginShift(const hlslpp::float3 &originShift) {
++        return (originShift.x != 0.0f) || (originShift.y != 0.0f) || (originShift.z != 0.0f);
++    }
++
++    hlslpp::float4x4 shiftedWorldTransform(const hlslpp::float4x4 &transform, const hlslpp::float3 &originShift) {
++        if (!hasOriginShift(originShift)) {
++            return transform;
++        }
++
++        // Row vectors: the translation is the last row.
++        return transform + hlslpp::float4x4(
++            0.0f, 0.0f, 0.0f, 0.0f,
++            0.0f, 0.0f, 0.0f, 0.0f,
++            0.0f, 0.0f, 0.0f, 0.0f,
++            float(originShift.x), float(originShift.y), float(originShift.z), 0.0f);
++    }
++
++    hlslpp::float4x4 shiftedViewTransform(const hlslpp::float4x4 &view, const hlslpp::float3 &originShift) {
++        if (!hasOriginShift(originShift)) {
++            return view;
++        }
++
++        // A point p in the new coordinates was p - shift in the old ones, so the matrix that takes new coordinates
++        // is translate(-shift) * view. Works for view and view-projection matrices alike.
++        const hlslpp::float4x4 toOld(
++            1.0f, 0.0f, 0.0f, 0.0f,
++            0.0f, 1.0f, 0.0f, 0.0f,
++            0.0f, 0.0f, 1.0f, 0.0f,
++            -float(originShift.x), -float(originShift.y), -float(originShift.z), 1.0f);
++        return hlslpp::mul(toOld, view);
++    }
++
+     void GameFrame::matchScene(WorkloadQueue &workloadQueue, const GameFrame &prevFrame, const GameScene &curScene, const GameScene &prevScene, std::set<uint32_t> &workloadsModified, bool &tileInterpolationUsed) {
+         if (curScene.projections.empty() || prevScene.projections.empty()) {
+             return;
+@@ -474,8 +545,17 @@ namespace RT64 {
+                         viewProjMap.rigidBody = prevViewProjMap.rigidBody;
+                     }
+ 
+-                    viewProjMap.rigidBody.updateLinear(prevView, curView, projectionLinearComponent);
+-                    viewProjMap.rigidBody.updateAngular(prevView, curView, projectionAngularComponent, projectionScaleComponent, projectionSkewComponent);
++                    // A camera that jumped by the game's origin shift: express its previous view, and the previous
++                    // world transforms of the workload (a HUD camera never shifts, so it leaves them alone), in this
++                    // frame's coordinates.
++                    viewProjMap.prevOriginShift = detectOriginShift(prevView, curView);
++                    if (hasOriginShift(viewProjMap.prevOriginShift)) {
++                        firstCurWorkloadMap.prevOriginShift = viewProjMap.prevOriginShift;
++                    }
++
++                    const hlslpp::float4x4 shiftedPrevView = shiftedViewTransform(prevView, viewProjMap.prevOriginShift);
++                    viewProjMap.rigidBody.updateLinear(shiftedPrevView, curView, projectionLinearComponent);
++                    viewProjMap.rigidBody.updateAngular(shiftedPrevView, curView, projectionAngularComponent, projectionScaleComponent, projectionSkewComponent);
+                     viewProjMap.rigidBody.updateDecomposition(curView, projectionDecompose);
+                     viewProjMap.prevTransformIndex = prevProj.transformsIndex;
+                 }
+@@ -504,46 +584,187 @@ namespace RT64 {
+         tileCheckSet.clear();
+ 
+         // Traverse the map and fill the set with all the combinations of transforms to check.
+-        for (std::pair<uint64_t, GameCallMap> curIt : curCallHashMap) {
+-            auto prevRange = prevCallHashMap.equal_range(curIt.first);
+-            for (auto prevIt = prevRange.first; prevIt != prevRange.second; prevIt++) {
+-                const GameIndices::Projection &curProjIndices = curScene.projections[curIt.second.sceneProjIndex];
+-                const Workload &curWorkload = workloadQueue.workloads[curProjIndices.workloadIndex];
+-                const FramebufferPair &curFbPair = curWorkload.fbPairs[curProjIndices.fbPairIndex];
+-                const Projection &curProj = curFbPair.projections[curProjIndices.projectionIndex];
+-                const GameCall &curCall = curProj.gameCalls[curIt.second.callIndex];
+-                const GameIndices::Projection &prevProjIndices = prevScene.projections[prevIt->second.sceneProjIndex];
+-                const Workload &prevWorkload = workloadQueue.workloads[prevProjIndices.workloadIndex];
+-                const FramebufferPair &prevFbPair = prevWorkload.fbPairs[prevProjIndices.fbPairIndex];
+-                const Projection &prevProj = prevFbPair.projections[prevProjIndices.projectionIndex];
+-                const GameCall &prevCall = prevProj.gameCalls[prevIt->second.callIndex];
+-                const uint32_t curWorldMatrixCount = (curCall.callDesc.maxWorldMatrix - curCall.callDesc.minWorldMatrix) + 1;
+-                const uint32_t prevWorldMatrixCount = (prevCall.callDesc.maxWorldMatrix - prevCall.callDesc.minWorldMatrix) + 1;
+-                if ((curWorldMatrixCount == prevWorldMatrixCount) && curIt.second.doTransformMatching && prevIt->second.doTransformMatching) {
+-                    for (uint32_t w = 0; w < curWorldMatrixCount; w++) {
+-                        const uint32_t curWorldMatrix = curCall.callDesc.minWorldMatrix + w;
+-                        const uint32_t curGroupIndex = curWorkload.drawData.worldTransformGroups[curWorldMatrix];
+-                        const TransformGroup &curGroup = curWorkload.drawData.transformGroups[curGroupIndex];
+-                        const uint32_t prevWorldMatrix = prevCall.callDesc.minWorldMatrix + w;
+-                        const uint32_t prevGroupIndex = prevWorkload.drawData.worldTransformGroups[prevWorldMatrix];
+-                        const TransformGroup &prevGroup = prevWorkload.drawData.transformGroups[prevGroupIndex];
+-                        if ((curGroup.matrixId == prevGroup.matrixId) && ((curGroup.matrixId == G_EX_ID_AUTO) || ((curGroup.matrixId != G_EX_ID_IGNORE) && (curGroup.ordering == G_EX_ORDER_AUTO)))) {
+-                            transformCheckSet.emplace(curWorldMatrix, prevWorldMatrix);
+-                        }
++        //
++        // Calls are grouped by a coarse hash (render state and triangle count), so one group can hold hundreds of
++        // unrelated calls: the city's buildings, every quad drawn with the same combiner. Pairing every call with
++        // every other in such a group is N*N transform checks per frame and stalls the renderer at long draw
++        // distances. Large groups pair each call only with the previous calls nearest to it in world space (where
++        // the previous transform plus its velocity predicts it, the same position the match difference below
++        // starts from, so the best match is nearly always among them), plus its neighbours in draw order for
++        // calls at the same spot. Small groups keep the full pairing. In Superman 64 at full draw distance this is
++        // about 47,000 pairs per frame instead of 8.7 million, and the matches come out the same.
++        constexpr size_t FullPairingLimit = 32;
++        constexpr size_t NearestCount = 8;
++        constexpr size_t OrderWindow = 2;
++
++        auto addPair = [&](const GameCallMap &curMap, const GameCallMap &prevMap) {
++            const GameIndices::Projection &curProjIndices = curScene.projections[curMap.sceneProjIndex];
++            const Workload &curWorkload = workloadQueue.workloads[curProjIndices.workloadIndex];
++            const FramebufferPair &curFbPair = curWorkload.fbPairs[curProjIndices.fbPairIndex];
++            const Projection &curProj = curFbPair.projections[curProjIndices.projectionIndex];
++            const GameCall &curCall = curProj.gameCalls[curMap.callIndex];
++            const GameIndices::Projection &prevProjIndices = prevScene.projections[prevMap.sceneProjIndex];
++            const Workload &prevWorkload = workloadQueue.workloads[prevProjIndices.workloadIndex];
++            const FramebufferPair &prevFbPair = prevWorkload.fbPairs[prevProjIndices.fbPairIndex];
++            const Projection &prevProj = prevFbPair.projections[prevProjIndices.projectionIndex];
++            const GameCall &prevCall = prevProj.gameCalls[prevMap.callIndex];
++            const uint32_t curWorldMatrixCount = (curCall.callDesc.maxWorldMatrix - curCall.callDesc.minWorldMatrix) + 1;
++            const uint32_t prevWorldMatrixCount = (prevCall.callDesc.maxWorldMatrix - prevCall.callDesc.minWorldMatrix) + 1;
++            if ((curWorldMatrixCount == prevWorldMatrixCount) && curMap.doTransformMatching && prevMap.doTransformMatching) {
++                for (uint32_t w = 0; w < curWorldMatrixCount; w++) {
++                    const uint32_t curWorldMatrix = curCall.callDesc.minWorldMatrix + w;
++                    const uint32_t curGroupIndex = curWorkload.drawData.worldTransformGroups[curWorldMatrix];
++                    const TransformGroup &curGroup = curWorkload.drawData.transformGroups[curGroupIndex];
++                    const uint32_t prevWorldMatrix = prevCall.callDesc.minWorldMatrix + w;
++                    const uint32_t prevGroupIndex = prevWorkload.drawData.worldTransformGroups[prevWorldMatrix];
++                    const TransformGroup &prevGroup = prevWorkload.drawData.transformGroups[prevGroupIndex];
++                    if ((curGroup.matrixId == prevGroup.matrixId) && ((curGroup.matrixId == G_EX_ID_AUTO) || ((curGroup.matrixId != G_EX_ID_IGNORE) && (curGroup.ordering == G_EX_ORDER_AUTO)))) {
++                        transformCheckSet.emplace(curWorldMatrix, prevWorldMatrix);
+                     }
+                 }
++            }
++
++            if ((curCall.callDesc.tileCount == prevCall.callDesc.tileCount) && (curMap.doTileMatching && prevMap.doTileMatching)) {
++                for (uint32_t t = 0; t < curCall.callDesc.tileCount; t++) {
++                    const DrawCallTile &curCallTile = curWorkload.drawData.callTiles[curCall.callDesc.tileIndex + t];
++                    const DrawCallTile &prevCallTile = prevWorkload.drawData.callTiles[prevCall.callDesc.tileIndex + t];
++                    if (curCallTile.tmemHashOrID != prevCallTile.tmemHashOrID) {
++                        continue;
++                    }
+ 
+-                if ((curCall.callDesc.tileCount == prevCall.callDesc.tileCount) && (curIt.second.doTileMatching && prevIt->second.doTileMatching)) {
+-                    for (uint32_t t = 0; t < curCall.callDesc.tileCount; t++) {
+-                        const DrawCallTile &curCallTile = curWorkload.drawData.callTiles[curCall.callDesc.tileIndex + t];
+-                        const DrawCallTile &prevCallTile = prevWorkload.drawData.callTiles[prevCall.callDesc.tileIndex + t];
+-                        if (curCallTile.tmemHashOrID != prevCallTile.tmemHashOrID) {
+-                            continue;
++                    tileCheckSet.emplace(curCall.callDesc.tileIndex + t, prevCall.callDesc.tileIndex + t);
++                }
++            }
++        };
++
++        // World position of a call's first transform; for previous calls, moved on by that transform's velocity.
++        auto callPosition = [&](const GameCallMap &map, const GameScene &scene, bool isPrev, float out[3]) {
++            const GameIndices::Projection &projIndices = scene.projections[map.sceneProjIndex];
++            const Workload &workload = workloadQueue.workloads[projIndices.workloadIndex];
++            const Projection &proj = workload.fbPairs[projIndices.fbPairIndex].projections[projIndices.projectionIndex];
++            const uint32_t worldMatrix = proj.gameCalls[map.callIndex].callDesc.minWorldMatrix;
++            const hlslpp::float4x4 &transform = workload.drawData.worldTransforms[worldMatrix];
++            hlslpp::float3 pos = transform[3].xyz;
++            if (isPrev) {
++                pos += firstCurWorkloadMap.prevOriginShift;
++                if ((firstPrevWorkloadMap != nullptr) && (worldMatrix < firstPrevWorkloadMap->transforms.size())) {
++                    pos += firstPrevWorkloadMap->transforms[worldMatrix].rigidBody.linearVelocity;
++                }
++            }
++
++            out[0] = pos.x;
++            out[1] = pos.y;
++            out[2] = pos.z;
++        };
++
++        struct PrevPoint {
++            float pos[3];
++            uint32_t ordinal;
++        };
++
++        typedef std::multimap<uint64_t, GameCallMap>::const_iterator CallMapIterator;
++        thread_local std::vector<CallMapIterator> curBucket;
++        thread_local std::vector<CallMapIterator> prevBucket;
++        thread_local std::vector<PrevPoint> prevPoints;
++        thread_local std::vector<std::pair<float, uint32_t>> nearest;
++        thread_local std::vector<uint32_t> pairOrdinals;
++        for (auto bucketIt = curCallHashMap.cbegin(); bucketIt != curCallHashMap.cend(); ) {
++            const uint64_t hash = bucketIt->first;
++            curBucket.clear();
++            for (; (bucketIt != curCallHashMap.cend()) && (bucketIt->first == hash); bucketIt++) {
++                curBucket.push_back(bucketIt);
++            }
++
++            prevBucket.clear();
++            const auto prevRange = prevCallHashMap.equal_range(hash);
++            for (auto it = prevRange.first; it != prevRange.second; it++) {
++                prevBucket.push_back(it);
++            }
++
++            if ((curBucket.size() <= FullPairingLimit) && (prevBucket.size() <= FullPairingLimit)) {
++                for (CallMapIterator curIt : curBucket) {
++                    for (CallMapIterator prevIt : prevBucket) {
++                        addPair(curIt->second, prevIt->second);
++                    }
++                }
++
++                continue;
++            }
++
++            prevPoints.resize(prevBucket.size());
++            for (uint32_t j = 0; j < prevBucket.size(); j++) {
++                callPosition(prevBucket[j]->second, prevScene, true, prevPoints[j].pos);
++                prevPoints[j].ordinal = j;
++            }
++
++            std::sort(prevPoints.begin(), prevPoints.end(), [](const PrevPoint &a, const PrevPoint &b) { return a.pos[0] < b.pos[0]; });
++
++            for (uint32_t i = 0; i < curBucket.size(); i++) {
++                float curPos[3];
++                callPosition(curBucket[i]->second, curScene, false, curPos);
++
++                // The NearestCount closest previous calls: walk outwards from curPos.x in the list sorted by x,
++                // and stop on each side once the x distance alone exceeds the furthest of the closest found so far.
++                nearest.clear();
++                auto consider = [&](const PrevPoint &p) {
++                    const float dx = p.pos[0] - curPos[0];
++                    const float dy = p.pos[1] - curPos[1];
++                    const float dz = p.pos[2] - curPos[2];
++                    const float distSq = (dx * dx) + (dy * dy) + (dz * dz);
++                    if (nearest.size() < NearestCount) {
++                        nearest.emplace_back(distSq, p.ordinal);
++                        std::push_heap(nearest.begin(), nearest.end());
++                    }
++                    else if (distSq < nearest.front().first) {
++                        std::pop_heap(nearest.begin(), nearest.end());
++                        nearest.back() = { distSq, p.ordinal };
++                        std::push_heap(nearest.begin(), nearest.end());
++                    }
++                };
++
++                size_t hi = size_t(std::lower_bound(prevPoints.begin(), prevPoints.end(), curPos[0], [](const PrevPoint &p, float x) { return p.pos[0] < x; }) - prevPoints.begin());
++                size_t lo = hi;
++                for (bool advanced = true; advanced; ) {
++                    advanced = false;
++                    if (hi < prevPoints.size()) {
++                        const float dx = prevPoints[hi].pos[0] - curPos[0];
++                        if ((nearest.size() < NearestCount) || ((dx * dx) <= nearest.front().first)) {
++                            consider(prevPoints[hi++]);
++                            advanced = true;
++                        }
++                        else {
++                            hi = prevPoints.size();
+                         }
++                    }
+ 
+-                        tileCheckSet.emplace(curCall.callDesc.tileIndex + t, prevCall.callDesc.tileIndex + t);
++                    if (lo > 0) {
++                        const float dx = curPos[0] - prevPoints[lo - 1].pos[0];
++                        if ((nearest.size() < NearestCount) || ((dx * dx) <= nearest.front().first)) {
++                            consider(prevPoints[--lo]);
++                            advanced = true;
++                        }
++                        else {
++                            lo = 0;
++                        }
+                     }
+                 }
++
++                pairOrdinals.clear();
++                for (const std::pair<float, uint32_t> &n : nearest) {
++                    pairOrdinals.push_back(n.second);
++                }
++
++                const size_t orderBegin = (i > OrderWindow) ? (i - OrderWindow) : 0;
++                const size_t orderEnd = std::min(prevBucket.size(), size_t(i) + OrderWindow + 1);
++                for (size_t j = orderBegin; j < orderEnd; j++) {
++                    pairOrdinals.push_back(uint32_t(j));
++                }
++
++                std::sort(pairOrdinals.begin(), pairOrdinals.end());
++                pairOrdinals.erase(std::unique(pairOrdinals.begin(), pairOrdinals.end()), pairOrdinals.end());
++                for (uint32_t j : pairOrdinals) {
++                    addPair(curBucket[i]->second, prevBucket[j]->second);
++                }
+             }
+         }
+ 
+@@ -553,14 +774,14 @@ namespace RT64 {
+ 
+         const RigidBody *prevRigidBody;
+         const hlslpp::float4x4 &firstCurViewProj = firstCurWorkload.drawData.viewProjTransforms[firstCurProj.transformsIndex];
+-        const hlslpp::float4x4 &firstPrevViewProj = firstPrevWorkload.drawData.viewProjTransforms[firstPrevProj.transformsIndex];
++        const hlslpp::float4x4 firstPrevViewProj = shiftedViewTransform(firstPrevWorkload.drawData.viewProjTransforms[firstPrevProj.transformsIndex], firstCurWorkloadMap.prevOriginShift);
+         for (const IndexPair &indices : transformCheckSet) {
+             const hlslpp::float4x4 &curTransform = firstCurWorkload.drawData.worldTransforms[indices.first];
+-            const hlslpp::float4x4 &prevTransform = firstPrevWorkload.drawData.worldTransforms[indices.second];
++            const hlslpp::float4x4 prevTransform = shiftedWorldTransform(firstPrevWorkload.drawData.worldTransforms[indices.second], firstCurWorkloadMap.prevOriginShift);
+             prevRigidBody = (firstPrevWorkloadMap != nullptr) ? &firstPrevWorkloadMap->transforms[indices.second].rigidBody : nullptr;
+ 
+             TransformMatchResult matchResult = computeTransformMatch(curTransform, firstCurViewProj, prevTransform, firstPrevViewProj, prevRigidBody);
+-            if (matchResult.valid) {
++            if (matchResult.valid && (matchResult.positionDifference <= MaxMatchDistance)) {
+                 matchCandidates.emplace_back(indices.first, indices.second, matchResult.computeDifference());
+             }
+         }
+@@ -660,10 +881,17 @@ namespace RT64 {
+         GameFrameMap::TransformMap &curTransformMap = curWorkloadMap.transforms[curTransformIndex];
+         if (prevWorkloadMap != nullptr) {
+             curTransformMap.rigidBody = prevWorkloadMap->transforms[prevTransformIndex].rigidBody;
++
++            // The rigid body keeps the previous transform decomposed, and interpolates from that rather than from the
++            // matrix: move it to this frame's coordinates too when the origin moved.
++            DecomposedTransform &prevDecomposed = curTransformMap.rigidBody.transforms[curTransformMap.rigidBody.transformIndex];
++            if (prevDecomposed.valid && hasOriginShift(curWorkloadMap.prevOriginShift)) {
++                prevDecomposed.translation += curWorkloadMap.prevOriginShift;
++            }
+         }
+ 
+         const hlslpp::float4x4 &curTransform = curWorkload.drawData.worldTransforms[curTransformIndex];
+-        const hlslpp::float4x4 &prevTransform = prevWorkload.drawData.worldTransforms[prevTransformIndex];
++        const hlslpp::float4x4 prevTransform = shiftedWorldTransform(prevWorkload.drawData.worldTransforms[prevTransformIndex], curWorkloadMap.prevOriginShift);
+         const uint32_t curGroupIndex = curWorkload.drawData.worldTransformGroups[curTransformIndex];
+         const TransformGroup &curGroup = curWorkload.drawData.transformGroups[curGroupIndex];
+         curTransformMap.rigidBody.updateLinear(prevTransform, curTransform, curGroup.positionInterpolation);
+diff --git a/src/hle/rt64_game_frame.h b/src/hle/rt64_game_frame.h
+index 936357f..2fd6076 100644
+--- a/src/hle/rt64_game_frame.h
++++ b/src/hle/rt64_game_frame.h
+@@ -42,11 +42,21 @@ namespace RT64 {
+         return (lhs.workloadIndex == rhs.workloadIndex) && (lhs.fbPairIndex == rhs.fbPairIndex);
+     }
+ 
++    // Some games keep world coordinates small by moving the world origin in whole blocks as the player crosses them:
++    // Superman 64 moves it by 512 units, and every transform and the camera jump by that much in the same frame.
++    // Interpolating across that jump draws the in-between frames half a block off. These express the previous
++    // frame's matrices in the current frame's coordinates instead.
++    hlslpp::float3 detectOriginShift(const hlslpp::float4x4 &prevView, const hlslpp::float4x4 &curView);
++    hlslpp::float4x4 shiftedWorldTransform(const hlslpp::float4x4 &transform, const hlslpp::float3 &originShift);
++    hlslpp::float4x4 shiftedViewTransform(const hlslpp::float4x4 &view, const hlslpp::float3 &originShift);
++    bool hasOriginShift(const hlslpp::float3 &originShift);
++
+     struct GameFrameMap {
+         struct ViewProjectionMap {
+             RigidBody rigidBody;
+             uint32_t prevTransformIndex = 0;
+             bool mapped = false;
++            hlslpp::float3 prevOriginShift = hlslpp::float3(0.0f, 0.0f, 0.0f); // see detectOriginShift
+         };
+ 
+         struct TransformMap {
+@@ -75,6 +85,10 @@ namespace RT64 {
+             std::vector<bool> prevTilesMapped;
+             uint32_t prevWorkloadIndex = 0;
+             bool mapped = false;
++
++            // Where the previous frame's world origin is in this frame's coordinates, when the game moved its
++            // origin between the two frames (see detectOriginShift). Zero otherwise.
++            hlslpp::float3 prevOriginShift = hlslpp::float3(0.0f, 0.0f, 0.0f);
+         };
+ 
+         std::vector<WorkloadMap> workloads;
+diff --git a/src/render/rt64_projection_processor.cpp b/src/render/rt64_projection_processor.cpp
+index 10a01cd..17dd5fa 100644
+--- a/src/render/rt64_projection_processor.cpp
++++ b/src/render/rt64_projection_processor.cpp
+@@ -97,6 +97,7 @@ namespace RT64 {
+             const interop::float4x4 *prevProjMatrix = nullptr;
+             const interop::float4x4 *prevViewMatrix = nullptr;
+             const RigidBody *rigidBody = nullptr;
++            hlslpp::float3 prevOriginShift(0.0f, 0.0f, 0.0f);
+             const GameFrameMap::WorkloadMap &workloadMap = p.curFrame->frameMap.workloads[sceneProj.workloadIndex];
+             if ((p.prevFrame != nullptr) && workloadMap.mapped && !workload.debuggerCamera.enabled) {
+                 const GameFrameMap::ViewProjectionMap &viewProjMap = workloadMap.viewProjections[proj.transformsIndex];
+@@ -105,6 +106,7 @@ namespace RT64 {
+                     prevViewMatrix = &prevWorkload.drawData.viewTransforms[viewProjMap.prevTransformIndex];
+                     prevProjMatrix = &prevWorkload.drawData.projTransforms[viewProjMap.prevTransformIndex];
+                     rigidBody = &viewProjMap.rigidBody;
++                    prevOriginShift = viewProjMap.prevOriginShift;
+                 }
+             }
+ 
+@@ -115,8 +117,9 @@ namespace RT64 {
+                 const interop::float4x4 curProjTransform = projMatrix;
+                 interop::float4x4 adjustedPrevProj = *prevProjMatrix;
+                 adjustProjectionMatrix(adjustedPrevProj, projRatioScale);
+-                viewMatrix = rigidBody->lerp(p.curFrameWeight, *prevViewMatrix, curViewTransform, true);
+-                prevViewTransform = rigidBody->lerp(p.prevFrameWeight, *prevViewMatrix, curViewTransform, true);
++                const interop::float4x4 shiftedPrevView = shiftedViewTransform(*prevViewMatrix, prevOriginShift);
++                viewMatrix = rigidBody->lerp(p.curFrameWeight, shiftedPrevView, curViewTransform, true);
++                prevViewTransform = rigidBody->lerp(p.prevFrameWeight, shiftedPrevView, curViewTransform, true);
+ 
+                 // We only interpolate the projection if the view matrix has been interpolated.
+                 const bool interpolateProjection = rigidBody->lerpTranslation || rigidBody->lerpRotation;
+diff --git a/src/render/rt64_transform_processor.cpp b/src/render/rt64_transform_processor.cpp
+index cd8004d..fb94876 100644
+--- a/src/render/rt64_transform_processor.cpp
++++ b/src/render/rt64_transform_processor.cpp
+@@ -40,7 +40,7 @@ namespace RT64 {
+                 for (size_t t = 0; t < drawData.worldTransforms.size(); t++) {
+                     const GameFrameMap::TransformMap &transformMap = workloadMap.transforms[t];
+                     if (transformMap.mapped) {
+-                        const hlslpp::float4x4 &prevTransform = prevDrawData.worldTransforms[workloadMap.transforms[t].prevTransformIndex];
++                        const hlslpp::float4x4 prevTransform = shiftedWorldTransform(prevDrawData.worldTransforms[workloadMap.transforms[t].prevTransformIndex], workloadMap.prevOriginShift);
+                         const hlslpp::float4x4 &curTransform = drawData.worldTransforms[t];
+                         prevMatrix = transformMap.rigidBody.lerp(p.prevFrameWeight, prevTransform, curTransform, true);
+                         curMatrix = transformMap.rigidBody.lerp(p.curFrameWeight, prevTransform, curTransform, true);

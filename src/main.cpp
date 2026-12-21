@@ -49,7 +49,7 @@
 #include "gamelib_host.h"
 #include "rl_achievements.h"
 
-static const std::string version_string = "1.1.1";
+static const std::string version_string = "1.1.2";
 static const std::u8string game_id = u8"superman64.n64.eu";
 static std::atomic<uint64_t> audio_task_count{0};
 extern std::atomic<uint64_t> superman64_dl_count; // src/rt64_render_context.cpp

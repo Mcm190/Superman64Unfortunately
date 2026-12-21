@@ -54,7 +54,7 @@ namespace fs = std::filesystem;
 namespace {
 
 const std::u8string kGameId = u8"superman64.n64.eu";
-constexpr const char* kProgramVersion = "1.1.1";
+constexpr const char* kProgramVersion = "1.1.2";
 #ifdef _WIN32
 constexpr const char* kLibName = "superman64_game.dll";
 constexpr const char* kExe = ".exe";
