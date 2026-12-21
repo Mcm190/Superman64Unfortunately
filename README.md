@@ -103,7 +103,7 @@ On Linux, use the AppImage rather than running the Windows version under Wine or
 - Native Windows and Linux builds of the game, made by static recompilation ([N64Recomp](https://github.com/N64Recomp/N64Recomp)), rendered with [RT64](https://github.com/rt64/rt64) (Direct3D 12 or Vulkan).
 - Any resolution up to 4K, with up to 8x MSAA.
 - 16:9 by default, plus ultrawide. The HUD stays in a 16:9 frame, and the letterbox bars are removed.
-- Frame rate: the original 25 fps, 60 or 120.
+- Frame rate: 60 fps by default, or the original 25 or 120.
 - Fog on or off.
 - Draw distance: the game's own, or **FULL**, which draws the whole map.
 - Controller support with rumble, plus keyboard and mouse.

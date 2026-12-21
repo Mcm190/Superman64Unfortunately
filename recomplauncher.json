@@ -108,7 +108,7 @@
         { "label": "120 fps", "set": { "refresh_rate": "Manual", "refresh_rate_manual": 120 } },
         { "label": "Match display", "set": { "refresh_rate": "Display" } }
       ],
-      "defaults": { "refresh_rate": "Original" }
+      "defaults": { "refresh_rate": "Manual", "refresh_rate_manual": 60 }
     },
     {
       "id": "fog",

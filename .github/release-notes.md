@@ -6,6 +6,10 @@ Superman 64, recompiled to run natively on Windows and Linux. It's still Superma
 
 The first time it starts, it asks for your **Superman (Europe) (En,Fr,De,Es,It,Nl)** ROM (`.z64`, `.n64` or `.v64`): click **Browse...** or drop the file on the window. It then builds the game code for your PC, which takes a minute or so, once. No game code or data is included in these downloads.
 
+**New in 1.1.1**
+- **60 fps no longer slows to a crawl in gameplay.** The renderer's frame interpolation compared every copy of a repeated mesh (the city's buildings) against every other copy each frame, which at a long draw distance stalled rendering at well under 1 fps. Repeated meshes are now only matched against nearby copies in draw order.
+- **New default settings:** 60 fps, fog on, game draw distance. Existing `graphics.json` settings are kept.
+
 **New in 1.1.0**
 - **RecompLauncher Easy Setup**: both the Windows zip and Linux AppImage now ship `recomplauncher.json` and headless setup (`--prepare` / `RECOMPLAUNCHER_DATA`), so RecompLauncher can verify your ROM, build the game code, manage graphics settings, and keep saves and updates in one place.
 - **Recomp Achievements**: integrated the Recomp Achievements SDK (`rl_achievements` with N64 RDRAM rule evaluation, Controller Pak save-load notifications, cheat detection, and rich presence) for RecompLauncher.

@@ -18,7 +18,7 @@ superman64::graphics::WindowSettings window_settings{};
 superman64::graphics::Enhancements enhancements{};
 
 // High-end defaults: render at the window's resolution (4K on a 4K display), widen the 3D view to the
-// window's shape (16:9, 21:9, 32:9), 4x MSAA. Frame pacing stays at the game's own rate until interpolation is tagged.
+// window's shape (16:9, 21:9, 32:9), 4x MSAA, 60 fps (interpolated from the game's own 25).
 GraphicsConfig defaults() {
     GraphicsConfig c{};
     c.developer_mode = false;
@@ -29,9 +29,9 @@ GraphicsConfig defaults() {
     c.api_option = GraphicsApi::Auto;
     c.ar_option = AspectRatio::Expand;
     c.msaa_option = Antialiasing::MSAA4X;
-    c.rr_option = RefreshRate::Original;  // Display/Manual interpolate; clean only once matrices are tagged
+    c.rr_option = RefreshRate::Manual;    // Display/Manual interpolate between the game's own frames
     c.hpfb_option = HighPrecisionFramebuffer::On;  // no 16-bit colour banding
-    c.rr_manual_value = 120;
+    c.rr_manual_value = 60;
     c.ds_option = 1;
     return c;
 }
