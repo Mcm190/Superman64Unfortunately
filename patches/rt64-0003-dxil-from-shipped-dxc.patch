@@ -1,0 +1,28 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -123,9 +123,23 @@ function(build_shader_spirv_impl TARGETOBJ FILENAME TARGET_NAME OUTNAME)
+     target_sources(${TARGETOBJ} PRIVATE ${OUTNAME}.spirv.c)
+ endfunction()
+ 
++# The D3D12 renderer links the DXIL libraries built here with ones it compiles at runtime, and DXC refuses to link
++# libraries from different compiler versions ("Cannot link libraries with conflicting compiler versions"). So the DXIL
++# must come from the same dxcompiler.dll that ships with the program. The Linux DXC is another version, so when
++# cross-compiling run dxc.exe (which loads that DLL) through CMAKE_CROSSCOMPILING_EMULATOR, i.e. Wine.
++set (DXC_DXIL ${DXC})
++set (DXIL_PATH_PREFIX "")
++if (WIN32 AND NOT CMAKE_HOST_WIN32)
++    set (DXC_DXIL ${CMAKE_CROSSCOMPILING_EMULATOR} "${PROJECT_SOURCE_DIR}/src/contrib/dxc/bin/x64/dxc.exe")
++    # Wine's drive for the Unix root: dxc.exe doesn't resolve includes from paths without a drive.
++    set (DXIL_PATH_PREFIX "Z:")
++endif()
++
+ function(build_shader_dxil_impl TARGETOBJ FILENAME TARGET_NAME OUTNAME)
++    set(DXIL_ARGS ${ARGN})
++    list(TRANSFORM DXIL_ARGS REPLACE "^-I/" "-I${DXIL_PATH_PREFIX}/")
+     add_custom_command(OUTPUT ${OUTNAME}.dxil
+-        COMMAND ${DXC} ${DXC_DXIL_OPTS} ${ARGN} ${FILENAME} /Fo ${OUTNAME}.dxil
++        COMMAND ${DXC_DXIL} ${DXC_DXIL_OPTS} ${DXIL_ARGS} ${DXIL_PATH_PREFIX}${FILENAME} /Fo ${DXIL_PATH_PREFIX}${OUTNAME}.dxil
+         DEPENDS ${FILENAME})
+     add_custom_command(OUTPUT ${OUTNAME}.dxil.c
+         COMMAND file_to_c ${OUTNAME}.dxil ${TARGET_NAME}BlobDXIL ${OUTNAME}.dxil.c ${OUTNAME}.dxil.h

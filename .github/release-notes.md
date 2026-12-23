@@ -6,6 +6,9 @@ Superman 64, recompiled to run natively on Windows and Linux. It's still Superma
 
 The first time it starts, it asks for your **Superman (Europe) (En,Fr,De,Es,It,Nl)** ROM (`.z64`, `.n64` or `.v64`): click **Browse...** or drop the file on the window. It then builds the game code for your PC, which takes a minute or so, once. No game code or data is included in these downloads.
 
+**New in 1.1.3**
+- **Fixed the Windows version closing at startup** with "Cannot link libraries with conflicting compiler versions" ([#3](https://github.com/Mcm190/Superman64Unfortunately/issues/3)). The DirectX 12 shaders were built with a different version of Microsoft's shader compiler than the one included in the download. Both now come from the same one, so there's no need to replace or patch any DLLs. Thanks to MasterTaki1 for the report.
+
 **New in 1.1.2**
 - **No more flickering buildings at 60 fps.** 1.1.1's speed-up sometimes paired an object with the wrong one, so buildings flickered on the in-between frames. Objects are now paired with the nearest one from the previous frame, which picks the same matches as before at a fraction of the cost.
 - **No more one-frame jumps when crossing the city.** The game re-centres its coordinates every 512 units as you fly, which made the in-between frame draw the city from the wrong spot. The renderer now detects this and carries the previous frame across.
