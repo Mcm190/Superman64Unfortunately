@@ -1,6 +1,6 @@
 # Superman 64 Recompiled
 
-*It's a bird. It's a plane. It's an awful, awwwwwful game.*
+*It's a bird. It's a plane. It's an awful, awwwwwwful game.*
 
 A fan\*-made recompilation project for **Superman: The New Superman Adventures** (1999), originally developed by Titus Software. It is not a good game. I cannot stress that enough. You should not have played it in 1999. You should not play it today. 4k, 120fps, ultra-wide support does nothing to improve this. Nothing can improve this.
 
