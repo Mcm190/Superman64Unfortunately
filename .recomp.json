@@ -1,0 +1,15 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Superman",
+  "wikidata": "Q2530979",
+  "system": "N64",
+  "type": "recomp",
+  "project": "Superman 64 Recompiled",
+  "status": "released",
+  "original": { "region": "Europe", "serial": "NSPP", "sha1": "326378f4c05ca48b69d29ca1c72ab8e19b6ee10d" },
+  "targets": ["Windows", "Linux"],
+  "toolchain": ["N64recomp", "RT64"],
+  "approach": "Static recompilation, RT64 renderer; game code is built on the player's PC on first run",
+  "maintainers": [{ "name": "Mcm190", "link": "https://github.com/Mcm190" }],
+  "launchers": [{ "path": "recomplauncher.json" }]
+}
