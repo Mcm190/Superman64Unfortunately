@@ -120,13 +120,15 @@
       "defaults": { "fog": true }
     },
     {
-      "id": "full_draw_distance",
+      "id": "draw_distance",
       "label": "Draw distance",
       "choices": [
-        { "label": "Original", "set": { "full_draw_distance": false } },
-        { "label": "Full map", "set": { "full_draw_distance": true } }
+        { "label": "Original", "set": { "draw_distance": "Game" } },
+        { "label": "2x", "set": { "draw_distance": "2x" } },
+        { "label": "3x", "set": { "draw_distance": "3x" } },
+        { "label": "Full map", "set": { "draw_distance": "Full" } }
       ],
-      "defaults": { "full_draw_distance": false }
+      "defaults": { "draw_distance": "Game" }
     },
     {
       "id": "remove_letterbox",

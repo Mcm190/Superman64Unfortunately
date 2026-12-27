@@ -132,7 +132,7 @@ before_vram = 0x800B109C
 text = "{ extern int superman64_fog_enabled(void); if (!superman64_fog_enabled()) ctx->r24 = 0; }"
 
 # ---- DRAW DISTANCE: the level's view distance (header +0x26, u16) is stored in D_8013B92C here. It drives the
-# far plane (func_8007B25C), the fog range, and the object culling (func_8000BF20). FULL multiplies it; the PC
+# far plane (func_8007B25C), the fog range, and the object culling (func_8000BF20). The setting multiplies it; the PC
 # OPTIONS menu rewrites D_8013B92C when the setting changes, so it applies without reloading the level.
 [[patches.hook]]
 func = "func_80070CBC"

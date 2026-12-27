@@ -98,6 +98,9 @@ def main():
         for name, rom, vram, size, funcs in sections:
             f.write(f'\n[[section]]\nname = "{name}"\n')
             f.write(f"rom = 0x{rom:08X}\nvram = 0x{vram:08X}\nsize = 0x{size:X}\n\nfunctions = [\n")
+            # An extra function that splat took for the end of the one before it is cut off from that one.
+            cuts = [v for _, v, _ in extra.get(name, [])]
+            funcs = [(n, v, min([c - v for c in cuts if v < c < v + z] + [z])) for n, v, z in funcs]
             for fn, fv, fs in sorted(list(funcs) + extra.get(name, []), key=lambda t: t[1]):
                 if fn in skip:
                     continue

@@ -6,6 +6,10 @@ Superman 64, recompiled to run natively on Windows and Linux. It's still Superma
 
 The first time it starts, it asks for your **Superman (Europe) (En,Fr,De,Es,It,Nl)** ROM (`.z64`, `.n64` or `.v64`): click **Browse...** or drop the file on the window. It then builds the game code for your PC, which takes a minute or so, once. No game code or data is included in these downloads.
 
+**New in 1.1.4**
+- **Fixed the crash at the end of level 1** ([#5](https://github.com/Mcm190/Superman64Unfortunately/issues/5)). After the last stage of a level the game calls a small function that the recompiler had missed, so the game closed itself there. All levels use the same one, so this fixes the end of every level. The game code is built again by itself the first time you start this version, and your saves stay. Thanks to everyone who reported it.
+- **Draw distance now has four steps:** GAME, 2X GAME, 3X GAME and FULL, in PC OPTIONS and in RecompLauncher. FULL draws the whole city, which is heavy on some PCs. If the frame rate drops there, try 2X or 3X. Your current setting is kept.
+
 **New in 1.1.3**
 - **Fixed the Windows version closing at startup** with "Cannot link libraries with conflicting compiler versions" ([#3](https://github.com/Mcm190/Superman64Unfortunately/issues/3)). The DirectX 12 shaders were built with a different version of Microsoft's shader compiler than the one included in the download. Both now come from the same one, so there's no need to replace or patch any DLLs. Thanks to MasterTaki1 for the report.
 
@@ -25,7 +29,7 @@ The first time it starts, it asks for your **Superman (Europe) (En,Fr,De,Es,It,N
 **What's in it**
 - Any resolution up to 4K, MSAA, 16:9 by default, and ultrawide with no letterbox bars.
 - 25 (original), 60 or 120 fps.
-- Fog on/off, and a FULL draw distance that shows the whole map.
+- Fog on/off, and a draw distance from the game's own up to the whole map.
 - Controller support with rumble, keyboard and mouse, and Controller Pak saves.
 - A PC OPTIONS menu in the main menu and the pause menu, applied instantly.
 

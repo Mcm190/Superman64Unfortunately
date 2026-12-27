@@ -36,6 +36,7 @@ constexpr uint16_t BTN_DU = 0x0800, BTN_DD = 0x0400, BTN_DL = 0x0200, BTN_DR = 0
 enum Item { Resolution, Aspect, Fullscreen, FrameRate, Antialias, Fog, DrawDistance, Rumble, Back, ItemCount };
 
 constexpr std::array<int, 5> kHeights = { 0, 720, 1080, 1440, 2160 };
+constexpr std::array<const char*, 4> kDistanceNames = { "GAME", "2X GAME", "3X GAME", "FULL" };
 constexpr std::array<const char*, 5> kHeightNames = { "AUTO", "720P", "1080P", "1440P", "4K" };
 
 enum class Style { Pause, Title };
@@ -85,7 +86,7 @@ std::string value_text(Item item) {
                 default: return "OFF";
             }
         case Fog: return e.fog ? "ON" : "OFF";
-        case DrawDistance: return e.full_draw_distance ? "FULL" : "GAME";
+        case DrawDistance: return kDistanceNames[(int)e.draw_distance];
         case Rumble: return e.rumble ? "ON" : "OFF";
         default: return "";
     }
@@ -134,7 +135,9 @@ void change(uint8_t* rdram, Item item, int dir) {
             break;
         }
         case Fog: e.fog = !e.fog; break;
-        case DrawDistance: e.full_draw_distance = !e.full_draw_distance; break;
+        case DrawDistance:
+            e.draw_distance = (superman64::graphics::DrawDistance)wrap((int)e.draw_distance + dir, (int)kDistanceNames.size());
+            break;
         case Rumble: e.rumble = !e.rumble; break;
         default: return;
     }

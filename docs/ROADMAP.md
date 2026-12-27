@@ -111,7 +111,7 @@ in one carries over to the other, applies instantly with no restart, and is save
     flickers, so the default is Original.
   - MSAA
   - Fog on/off
-  - Draw distance: Game / Full
+  - Draw distance: Game / 2x / 3x / Full
   - Display (letterbox): the game's own Normal/Cinema option. Respect it, and default to Normal.
   - Rumble
   - Controls: remap buttons, controller and keyboard+mouse
@@ -158,7 +158,7 @@ a one-shot "start in NORMAL" so the game's own DISPLAY option works and shows th
 
 Resolution presets: runtime patch 0004 adds `GraphicsConfig::res_manual_height`; rt64_render_context maps it to Manual, h/240.
 Planned items: RESOLUTION (AUTO/720P/1080P/1440P/4K), ASPECT (WIDE/ORIGINAL), FULLSCREEN, FRAME RATE (ORIGINAL/60/120),
-ANTI ALIASING, FOG, DRAW DISTANCE (GAME/FULL), RUMBLE, BACK; controls remapping after. Uppercase only: lowercase glyphs are volume bars.
+ANTI ALIASING, FOG, DRAW DISTANCE (GAME/2X GAME/3X GAME/FULL), RUMBLE, BACK; controls remapping after. Uppercase only: lowercase glyphs are volume bars.
 
 Also seen: with rumble on, boot still shows "INSERT THE CONTROLLER PAK" / "IF YOU WANT TO USE RUMBLE PAKS..." swap prompts; fix so both work silently.
 Debug aid: `SUPERMAN64_RDRAM_DUMP="t1,t2"` writes big-endian RDRAM dumps (rdram_<t>.bin) at those seconds.

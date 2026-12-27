@@ -64,7 +64,7 @@ Not content with merely receiving terrible reviews, Superman 64 earned official 
 
 ## Screenshots
 
-Metropolis, now with a horizon. The draw distance option shows the whole map, and the fog is optional.
+Metropolis, now with a horizon. The draw distance goes up to the whole map, and the fog is optional.
 
 ![Superman on a rooftop with the full Metropolis skyline visible across the water, at 16:9](docs/images/metropolis-skyline.jpg)
 
@@ -105,7 +105,7 @@ On Linux, use the AppImage rather than running the Windows version under Wine or
 - 16:9 by default, plus ultrawide. The HUD stays in a 16:9 frame, and the letterbox bars are removed.
 - Frame rate: 60 fps by default, or the original 25 or 120.
 - Fog on or off.
-- Draw distance: the game's own, or **FULL**, which draws the whole map.
+- Draw distance in four steps: the game's own, twice that, three times that, or **FULL**, which draws the whole map. The further it goes, the more your PC has to draw, so go down a step if the frame rate drops.
 - Controller support with rumble, plus keyboard and mouse.
 - Controller Pak saves.
 - A native **PC OPTIONS** menu in both the main menu and the pause menu, sharing the same settings. Changes apply instantly with no restart.

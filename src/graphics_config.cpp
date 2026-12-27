@@ -2,6 +2,7 @@
 // defaults below, and the file is rewritten so every option is visible and editable.
 #include <cstdio>
 #include <fstream>
+#include <string>
 
 #include "json/json.hpp"
 #include "ultramodern/config.hpp"
@@ -12,6 +13,7 @@ namespace {
 
 using namespace ultramodern::renderer;
 using json = nlohmann::json;
+using superman64::graphics::DrawDistance;
 
 std::filesystem::path config_path;
 superman64::graphics::WindowSettings window_settings{};
@@ -35,6 +37,9 @@ GraphicsConfig defaults() {
     c.ds_option = 1;
     return c;
 }
+
+// "draw_distance" in graphics.json.
+constexpr const char* kDrawDistanceNames[] = { "Game", "2x", "3x", "Full" };
 
 template <typename T>
 void read(const json& j, const char* key, T& out) {
@@ -66,7 +71,7 @@ void save(const GraphicsConfig& c) {
         { "render_height", c.res_manual_height },     // 0 = window resolution; else 720, 1080, 1440, 2160
         { "remove_letterbox", enhancements.remove_letterbox }, // start in DISPLAY NORMAL (no cinema bars)
         { "fog", enhancements.fog },
-        { "full_draw_distance", enhancements.full_draw_distance },
+        { "draw_distance", kDrawDistanceNames[(int)enhancements.draw_distance] }, // Game, 2x, 3x, Full
         { "rumble", enhancements.rumble },                     // controller rumble (saves still work)
     };
     std::ofstream out(config_path);
@@ -99,7 +104,12 @@ void superman64::graphics::load(const std::filesystem::path& path) {
             read(j, "rumble", enhancements.rumble);
             read(j, "render_height", c.res_manual_height);
             read(j, "fog", enhancements.fog);
-            read(j, "full_draw_distance", enhancements.full_draw_distance);
+            bool full = false;  // up to 1.1.3: the game's own or the whole map
+            read(j, "full_draw_distance", full);
+            std::string distance = full ? "Full" : "Game";
+            read(j, "draw_distance", distance);
+            for (int i = 0; i < (int)DrawDistance::Count; i++)
+                if (distance == kDrawDistanceNames[i]) enhancements.draw_distance = (DrawDistance)i;
         } catch (const json::exception& e) {
             std::fprintf(stderr, "graphics.json: %s; using defaults\n", e.what());
         }
@@ -145,15 +155,20 @@ extern "C" int superman64_fog_enabled(void) {
     return enhancements.fog ? 1 : 0;
 }
 
-// DRAW DISTANCE: the level's own view distance, as the game set it, and the value to use instead. FULL reaches
+// DRAW DISTANCE: the level's own view distance, as the game set it, and the value to use instead. Full reaches
 // across the whole map (72 x 72 cells of 512 units at most); the culling grid and draw list are sized to it
 // (src/world_cull.cpp).
 static int32_t game_view_distance = 0;
 constexpr int32_t kFullViewDistance = 96 * 512;
 
 static int32_t view_distance_for(int32_t game_value) {
-    if (!enhancements.full_draw_distance) return game_value;
-    return std::max(game_value, kFullViewDistance);
+    const int32_t full = std::max(game_value, kFullViewDistance);
+    switch (enhancements.draw_distance) {
+        case DrawDistance::X2: return std::min(game_value * 2, full);
+        case DrawDistance::X3: return std::min(game_value * 3, full);
+        case DrawDistance::Full: return full;
+        default: return game_value;
+    }
 }
 
 extern "C" int32_t superman64_view_distance(int32_t game_value) {

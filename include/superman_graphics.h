@@ -8,6 +8,9 @@
 
 namespace superman64::graphics {
 
+// How far the levels are drawn: the game's own distance, twice or three times that, or the whole map.
+enum class DrawDistance { Game, X2, X3, Full, Count };
+
 struct WindowSettings {
     int width = 1920;
     int height = 1080;
@@ -18,7 +21,7 @@ struct Enhancements {
     bool remove_letterbox = true;     // start gameplay in the game's DISPLAY NORMAL (full 16:9) view, not CINEMA
     bool rumble = true;
     bool fog = true;                  // the game's distance fog
-    bool full_draw_distance = false;  // push the 3D far plane (and the fog with it) out
+    DrawDistance draw_distance = DrawDistance::Game;  // moves the 3D far plane, the fog and the culling with it
 };
 
 // Load graphics.json (creating it with defaults if needed) and apply it to the runtime.
